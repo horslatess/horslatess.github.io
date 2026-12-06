@@ -34,6 +34,8 @@ a{color:var(--blue)}
 <body>
 
 <style>
+.asbar{background:var(--gold);color:#14110a;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px;font-size:14px}.asbar .btn{background:#14110a;color:#f6efe0}
+.seg button{font-size:13.5px}
 #top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .tb{max-width:640px;margin:auto;display:flex;align-items:center;gap:10px;padding:8px 16px}
 .logo{width:40px;height:40px;border-radius:10px;object-fit:cover;background:#000;flex:none}
@@ -260,7 +262,8 @@ function defaults(){const T=[];const t=(pole,title,pts,freq,delai,x={})=>T.push(
 
 const COLL={rsvp:'rsvps',tpl:'tpl',run:'runs',prop:'props',help:'helps',notif:'notifs',event:'events',post:'posts',shop:'shop',req:'reqs',tx:'tx',ledger:'ledger'};
 const empty=()=>({rsvps:[],users:[],tpl:[],runs:[],props:[],helps:[],notifs:[],events:[],posts:[],shop:[],reqs:[],tx:[],ledger:[],me:{},cats:null,learned:null,poles:POLES.map(p=>({id:p.id,pts:0}))});
-let S=empty(),me=null,AUTH=null,sb=null,RECOV=false,STARTED=false;
+let S=empty(),me=null,AUTH=null,sb=null,RECOV=false,STARTED=false,REAL=null;
+const SAFE=['close','tab','goAdm','findM','mv','mf','setPole','adm','jf','bf','bk','tpl','run','openC','bell','exitAs','tuto','reload'];
 const IMG={};
 
 function computePoints(){const L={};const PL={};for(const l of S.ledger){L[l.uid]=(L[l.uid]||0)+(+l.n||0);if(l.pole)PL[l.pole]=(PL[l.pole]||0)+(+l.n||0)}
@@ -272,7 +275,7 @@ async function loadAll(){const {data:pr,error:e1}=await sb.from('profiles').sele
  const N=empty();for(const r of rows){const d=Object.assign({},r.data,{id:r.id,k:r.kind});if(COLL[r.kind])N[COLL[r.kind]].push(d);else if(r.kind==='me')N.me[d.uid]=d;else if(r.kind==='cats')N.cats=d;else if(r.kind==='learned')N.learned=d}
  N.users=(pr||[]).filter(u=>u.role!=='retire').map(u=>({...u,pole:u.pole||'',jeune:!!u.pole}));
  for(const e of N.events){e.rsvp={};for(const r of N.rsvps)if(r.ev===e.id)e.rsvp[r.uid]=r.v}
- S=N;computePoints();me=AUTH?S.users.find(u=>u.id===AUTH.id)||null:null}
+ S=N;computePoints();me=AUTH?S.users.find(u=>u.id===AUTH.id)||null:null;if(REAL){const t=S.users.find(u=>u.id===REAL.as);if(t&&me){REAL.me=me;me=t}else REAL=null}}
 async function persist(...os){for(const o of os){if(!o)continue;const {error}=await sb.from('docs').upsert({id:o.id,kind:o.k,data:o,updated_at:new Date().toISOString()});if(error){toast('Pas enregistré : '+error.message);refresh();return false}}return true}
 function add(kind,o){o.k=kind;o.id=o.id||kind+'_'+uid();if(COLL[kind])S[COLL[kind]].push(o);persist(o);return o}
 function removeDoc(o){if(COLL[o.k])S[COLL[o.k]]=S[COLL[o.k]].filter(x=>x.id!==o.id);sb.from('docs').delete().eq('id',o.id).then(({error})=>{if(error)toast('Pas supprimé : '+error.message)})}
@@ -321,7 +324,7 @@ function gain(u,n,why){if(!u||!n)return;add('ledger',{uid:u.id,pole:u.pole||'',n
 function validateRun(r,by){if(r.status!=='attente')return;Object.assign(r,{status:'validee',by,validatedAt:now()});persist(r);
  r.team.forEach(id=>{gain(user(id),r.pts,'Mission : '+r.title);notify(id,`Mission validée${by==='auto'?' automatiquement':''} : « ${r.title} » +${r.pts} pts`)})}
 function failRun(r,why){const pen=Math.ceil(r.pts/2);r.team.forEach(id=>{gain(user(id),-pen,'Pénalité : '+r.title);notify(id,`−${pen} pts : « ${r.title} » (${why}). La mission retourne dans la banque.`)});Object.assign(r,{status:'echec',pen,why});persist(r)}
-function autoRun(){if(!isAdmin())return;let n=0;
+function autoRun(){if(REAL||!isAdmin())return;let n=0;
  for(const r of S.runs){
   if(r.penDue){gain(user(r.penDue.uid),-r.penDue.n,'Pénalité abandon : '+r.title);delete r.penDue;persist(r);n++}
   if(r.status==='attente'&&r.submittedAt&&now()-r.submittedAt>=48*3600000){validateRun(r,'auto');n++}
@@ -354,7 +357,7 @@ function vLogin(){const m=UI.auth;return `<section class="login hero">
   ${m==='login'?'<button type="button" class="btn ghost sm" data-a="auth" data-id="reset">Mot de passe oublié ?</button>':m==='reset'?'<button type="button" class="btn ghost sm" data-a="auth" data-id="login">Retour</button>':''}
  </form><p class="sub" style="font-size:13.5px">Tu restes connecté sur ce téléphone.</p></section>`}
 function vWait(){return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p><h1 style="font-size:34px;color:var(--gold)">Compte créé !</h1><p>Un admin doit te mettre dans ton pôle. Dès que c'est fait, l'appli s'ouvre.</p><button class="btn gold" data-a="reload">Actualiser</button></section><button class="btn ghost full" data-a="logout">Se déconnecter</button>`}
-function vTop(){const n=myNotifs().filter(x=>!x.read).length;return `<div class="tb"><img class="logo" src="${LOGO}" alt="HLT"><div class="tt">${TABS[UI.tab]}</div>
+function vTop(){const n=myNotifs().filter(x=>!x.read).length;return `${REAL?`<div class="asbar"><span>Tu vois l'appli comme <b>${esc(me.name)}</b> · lecture seule</span><button class="btn sm gold" data-a="exitAs">Revenir</button></div>`:''}<div class="tb"><img class="logo" src="${LOGO}" alt="HLT"><div class="tt">${TABS[UI.tab]}</div>
  <button class="ib" data-a="bell" aria-label="Notifications">${svg('bell')}${n?`<span class="bd">${n}</span>`:''}</button>
  <button class="av" style="--pc:${me.pole?P(me.pole).c:'var(--gold)'}" data-a="profile" aria-label="Mon profil">${esc((me.name||'?')[0])}</button></div>`}
 function vNav(){const p=pendingCount();return `<div class="nv">${tabsFor().map(k=>`<button class="${UI.tab===k?'on':''}" data-a="tab" data-id="${k}">${svg(k)}${TABS[k]}${k==='admin'&&p?`<span class="bd">${p}</span>`:''}</button>`).join('')}</div>`}
@@ -438,6 +441,18 @@ function vBanque(){const pid=UI.pole,L=S.tpl.filter(t=>t.pole===pid),live=S.runs
  <div class="sec"><h2>Banque ${esc(P(pid).s)}</h2><span class="mute">${L.length} missions</span></div>
  <div class="list">${L.map(t=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center">${tplCard(t)}<button class="btn ghost sm" data-a="delT" data-id="${esc(t.id)}" aria-label="Retirer">✕</button></div>`).join('')||'<p class="empty">Banque vide.</p>'}</div>`}
 
+function vPoles(){const pid=UI.pole,m=S.users.filter(u=>u.pole===pid&&u.role!=='nouveau').sort((a,b)=>b.points-a.points),ps=S.poles.find(p=>p.id===pid)||{pts:0},pos=[...S.poles].sort((a,b)=>b.pts-a.pts).findIndex(p=>p.id===pid)+1;
+ const runs=S.runs.filter(r=>r.pole===pid),live=runs.filter(r=>['recrute','encours','refusee'].includes(r.status)).sort((a,b)=>String(a.dl||'9').localeCompare(String(b.dl||'9'))),wait=runs.filter(r=>r.status==='attente'),done=runs.filter(r=>r.status==='validee').sort((a,b)=>(b.validatedAt||0)-(a.validatedAt||0)).slice(0,10),ko=runs.filter(r=>r.status==='echec'&&r.pen).sort((a,b)=>b.at-a.at).slice(0,5);
+ const who=r=>r.team.map(i=>esc(nm(i))).join(', ');
+ const line=(r,extra)=>`<button class="mrow" data-a="run" data-id="${esc(r.id)}"><span class="av" style="--pc:${P(r.pole).c}">${esc((nm(r.team[0])||'?')[0])}</span><div><b>${esc(r.title)}</b><small>${who(r)} · ${extra}</small></div><b>+${r.pts}</b></button>`;
+ return `${poleChips(pid,'setPole')}
+ <section class="hero"><div class="row sp"><p class="hi">${esc(P(pid).n)}</p><span class="lvl">${pos}${pos===1?'er':'e'} sur 4</span></div><div class="bp">${ps.pts}<small>pts</small></div>
+ <div class="tiles"><div class="tile"><b>${live.length}</b><span>En cours</span></div><div class="tile"><b>${wait.length}</b><span>À valider</span></div><div class="tile"><b>${live.filter(r=>r.dl&&dLeft(r.dl)<0).length}</b><span>En retard</span></div></div></section>
+ <section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${level(u).l.n} · ${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
+ <section class="card"><h2>En cours</h2><div>${live.map(r=>line(r,r.status==='recrute'?`équipe ${r.team.length}/${r.places}`:r.status==='refusee'?'preuve refusée':r.dl?rel(r.dl):'')).join('')||'<p class="empty">Aucune mission en cours.</p>'}</div></section>
+ ${wait.length?`<section class="card"><h2>À valider</h2><div>${wait.map(r=>line(r,'preuve envoyée')).join('')}</div><button class="btn gold sm" data-a="adm" data-id="valider">Aller valider</button></section>`:''}
+ <section class="card"><h2>Terminées</h2><div>${done.map(r=>line(r,'validée le '+new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))).join('')||'<p class="empty">Rien pour le moment.</p>'}</div></section>
+ ${ko.length?`<section class="card"><h2>Pénalités récentes</h2><div>${ko.map(r=>line(r,`−${r.pen} pts · ${esc(r.why||'')}`)).join('')}</div></section>`:''}`}
 function vMembres(){const nv=S.users.filter(u=>u.role==='nouveau');
  const row=u=>`<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${u.pole?P(u.pole).c:'var(--gold)'}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${u.pole?`${level(u).l.n} · ${u.earned} pts gagnés`:esc(u.email||'')}</small></div><b>${u.pole?u.points+' pts':''}</b></button>`;
  return `<p class="demo">Les jeunes et les référents créent leur compte depuis la page de connexion. Tu les ranges ensuite ici.</p>
@@ -455,8 +470,8 @@ function vBudget(){const T=S.tx,rec=T.filter(t=>t.kind==='recette').reduce((a,t)
  <div>${L.map(t=>`<button class="tx" data-a="txd" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="am ${t.kind==='recette'?'in':''}">${t.kind==='recette'?'+':'−'}${eur(t.amount)}</span><small>${fmtD(t.date)} · ${esc(t.cat)}${t.pole?' · '+esc(P(t.pole).s):''}${t.imgId||t.pdf?' · justificatif':''}</small></button>`).join('')||'<p class="empty">Aucun mouvement.</p>'}</div></section>
  <p class="demo">Visible uniquement par les admins.</p>`}
 function vAdmin(){if(!isAdmin()){UI.tab='home';return vHome()}const p=pendingCount();
- return `<div class="seg"><button class="${UI.adm==='valider'?'on':''}" data-a="adm" data-id="valider">Valider${p?` (${p})`:''}</button><button class="${UI.adm==='banque'?'on':''}" data-a="adm" data-id="banque">Banque</button><button class="${UI.adm==='membres'?'on':''}" data-a="adm" data-id="membres">Membres</button><button class="${UI.adm==='budget'?'on':''}" data-a="adm" data-id="budget">Budget</button></div>
- ${({valider:vValider,banque:vBanque,membres:vMembres,budget:vBudget}[UI.adm]||vValider)()}`}
+ return `<div class="seg"><button class="${UI.adm==='valider'?'on':''}" data-a="adm" data-id="valider">Valider${p?` (${p})`:''}</button><button class="${UI.adm==='poles'?'on':''}" data-a="adm" data-id="poles">Pôles</button><button class="${UI.adm==='banque'?'on':''}" data-a="adm" data-id="banque">Banque</button><button class="${UI.adm==='membres'?'on':''}" data-a="adm" data-id="membres">Membres</button><button class="${UI.adm==='budget'?'on':''}" data-a="adm" data-id="budget">Budget</button></div>
+ ${({valider:vValider,poles:vPoles,banque:vBanque,membres:vMembres,budget:vBudget}[UI.adm]||vValider)()}`}
 
 function vAgenda(){const up=S.events.filter(e=>dLeft(e.date)>=0).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),jeunes=S.users.filter(u=>u.jeune);
  return `${isAdmin()?'<button class="btn gold" data-a="newE">+ Ajouter un événement</button>':''}
@@ -528,13 +543,13 @@ const A={
  goAdm(id){UI.tab='admin';UI.adm=id;render()},findM(){UI.tab='missions';UI.mv='bank';render();scrollTo(0,0)},
  mv(id){UI.mv=id;render()},mf(id){UI.mf=id;render()},setPole(id){UI.pole=id;render()},adm(id){UI.adm=id;render()},jf(id){UI.jf=id;render()},bf(id){UI.bf=id;render()},bk(id){UI.bk=id;render()},
  bell(){const L=myNotifs().slice(0,30),rem=reminders();sheet(`<h2>Notifications</h2>${remList(rem)}<div>${L.map(n=>`<div class="nt ${n.read?'':'new'}"><b>${n.read?'':'● '}</b>${esc(n.text)}<small>${new Date(n.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></div>`).join('')||'<p class="empty">Rien de nouveau.</p>'}</div>`);
-  const unread=L.filter(n=>!n.read&&n.to===me.id);unread.forEach(n=>n.read=true);persist(...unread);if(isAdmin()){const ad=L.filter(n=>!n.read&&n.to==='admins');ad.forEach(n=>n.read=true);persist(...ad)}$('#top').innerHTML=vTop()},
+  if(REAL)return;const unread=L.filter(n=>!n.read&&n.to===me.id);unread.forEach(n=>n.read=true);persist(...unread);if(isAdmin()){const ad=L.filter(n=>!n.read&&n.to==='admins');ad.forEach(n=>n.read=true);persist(...ad)}$('#top').innerHTML=vTop()},
  profile(){const lv=me.jeune?level(me):null;sheet(`<h2>${esc(me.name)}</h2><p class="mute">${esc(me.email||'')} · ${me.pole?esc(P(me.pole).n):'Admin'}${me.role==='admin'&&me.pole?' · admin':''}</p>
   ${lv?`<div class="kv"><span>Solde</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b><span>Niveau</span><b>${lv.l.n}</b></div>`:''}
   <button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
  newPw(){sheet(`<h2>Nouveau mot de passe</h2><label class="f">Mot de passe (6 caractères minimum)<input id="nPw" type="password" minlength="6" autocomplete="new-password"></label><button class="btn gold full big" data-a="savePw">Enregistrer</button>`)},
  async savePw(){const p=$('#nPw').value;if(p.length<6)return toast('6 caractères minimum');const {error}=await sb.auth.updateUser({password:p});if(error)return toast(error.message);RECOV=false;closeSheet();toast('Mot de passe changé')},
- async logout(){closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;S=empty();UI.auth='login';UI.tab='home';render()},
+ async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;S=empty();UI.auth='login';UI.tab='home';render()},
  tpl:tplSheet,run:runSheet,
  async take(id){if(BUSY)return;const t=S.tpl.find(x=>x.id===id);if(!t)return;if(myActive().length>=2)return toast('Maximum 2 missions en cours');BUSY=true;
   try{let st=tState(t,me);if(st.s==='recrute'){const r=await fresh(st.run.id)||st.run;if(r.status!=='recrute'||r.team.includes(me.id)){closeSheet();render();return toast("L'équipe a changé, regarde à nouveau")}
@@ -575,9 +590,15 @@ const A={
  editU(id){const u=user(id);sheet(`<h2>${esc(u.name)}</h2><p class="mute">${esc(u.email||'')}${u.pole?` · ${u.points} pts`:''}</p>
   <label class="f">Pôle<select id="eP"><option value="">Aucun pôle (adulte)</option>${poleOpts(u.pole)}</select></label>
   <label class="f">Rôle<select id="eR"><option value="jeune" ${u.role==='jeune'?'selected':''}>Jeune</option><option value="admin" ${u.role==='admin'?'selected':''}>Admin (valide les missions, voit le budget)</option>${u.role==='nouveau'?'<option value="nouveau" selected>Nouveau (pas encore d\'accès)</option>':''}</select></label>
-  <button class="btn gold full big" data-a="saveEU" data-id="${esc(id)}">Enregistrer</button>${u.id!==me.id?`<button class="btn ghost full" data-a="delU" data-id="${esc(id)}">Retirer de l'appli</button>`:''}`)},
+  <button class="btn gold full big" data-a="saveEU" data-id="${esc(id)}">Enregistrer</button>
+  ${u.pole&&u.role!=='nouveau'?`<button class="btn ghost full" data-a="viewAs" data-id="${esc(id)}">Voir l'appli comme ${esc(u.name)}</button>
+  <div class="vc"><h3>Ajuster les points</h3><div class="g2"><label class="f">Points (ex. 10 ou -10)<input id="adjN" type="number" inputmode="numeric" placeholder="-10"></label><label class="f">Raison<input id="adjW" placeholder="Ex. : comportement"></label></div><button class="btn sm" data-a="adjust" data-id="${esc(id)}">Appliquer</button>
+  <div>${S.ledger.filter(l=>l.uid===id).sort((a,b)=>b.at-a.at).slice(0,6).map(l=>`<p class="demo">${l.n>0?'+':''}${l.n} pts · ${esc(l.why||'')} · ${new Date(l.at).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})}</p>`).join('')}</div></div>`:''}${u.id!==me.id?`<button class="btn ghost full" data-a="delU" data-id="${esc(id)}">Retirer de l'appli</button>`:''}`)},
  async saveEU(id){const pole=val('eP'),role=$('#eR').value;if(role==='jeune'&&!pole)return toast('Choisis un pôle pour un jeune');const {error}=await sb.from('profiles').update({pole,role}).eq('id',id);if(error)return toast(error.message);closeSheet();await refresh();toast('Enregistré')},
  async delU(id){if(A.delU.armed!==id){A.delU.armed=id;return toast('Appuie encore une fois pour confirmer')}A.delU.armed=null;const {error}=await sb.from('profiles').update({role:'retire'}).eq('id',id);if(error)return toast(error.message);closeSheet();await refresh()},
+ viewAs(id){if(!isAdmin())return;REAL={as:id,me};me=user(id);closeSheet();UI.tab='home';render();scrollTo(0,0)},
+ exitAs(){if(!REAL)return;me=REAL.me;REAL=null;UI.tab='admin';UI.adm='membres';render()},
+ adjust(id){const u=user(id),n=parseInt(val('adjN'),10),w=val('adjW');if(!n)return toast('Écris un nombre, ex. 10 ou -10');if(!w)return toast('Écris une raison');gain(u,n,'Ajustement : '+w);notify(id,`${n>0?'+':''}${n} pts : ${w}`);closeSheet();render();toast(`${n>0?'+':''}${n} pts pour ${u.name}`)},
  bonus(pid){if(A.bonus.armed!==pid){A.bonus.armed=pid;return toast('Appuie encore une fois pour donner +10 à tout le pôle')}A.bonus.armed=null;const m=S.users.filter(u=>u.pole===pid&&u.role!=='nouveau');m.forEach(u=>{gain(u,10,'Bonus présence');notify(u.id,'Bonus présence : +10 pts')});render();toast(`+10 pts pour les ${m.length} jeunes ${P(pid).s}`)},
  rsvp(id,v){const e=S.events.find(x=>x.id===id);if(!e)return;e.rsvp=e.rsvp||{};e.rsvp[me.id]=v==='1';const o={id:'rsvp_'+id+'_'+me.id,k:'rsvp',ev:id,uid:me.id,v:v==='1'};const i=S.rsvps.findIndex(x=>x.id===o.id);if(i>=0)S.rsvps[i]=o;else S.rsvps.push(o);persist(o);render()},
  newE(){sheet(`<h2>Nouvel événement</h2><label class="f">Titre<input id="eT"></label><div class="g2"><label class="f">Date<input id="eD" type="date" value="${dayOff(7)}"></label><label class="f">Heure<input id="eH" type="time" value="14:00"></label></div><label class="f">Lieu<input id="eL"></label><label class="f">Infos<textarea id="eX" rows="2"></textarea></label><button class="btn gold full big" data-a="saveE">Ajouter à l'agenda</button>`)},
@@ -617,7 +638,7 @@ const A={
  copy(){const T=S.tx,rec=T.filter(t=>t.kind==='recette').reduce((a,t)=>a+t.amount,0),dep=T.filter(t=>t.kind==='depense').reduce((a,t)=>a+t.amount,0);const txt=[`Récap budget HLT — ${new Date().toLocaleDateString('fr-FR')}`,`Entrées : ${eur(rec)}`,`Dépenses : ${eur(dep)}`,`Reste : ${eur(rec-dep)}`,'',...cats().map(c=>`${c.n} : ${eur(T.filter(t=>t.kind==='depense'&&t.cat===c.n).reduce((a,t)=>a+t.amount,0))} / ${eur(c.lim)}`)].join('\n');navigator.clipboard.writeText(txt).then(()=>toast('Récap copié'),()=>toast('Copie impossible sur cet appareil'))}
 };
 
-document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();f(b.dataset.id,b.dataset.v,b)}});
+document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();if(REAL&&!SAFE.includes(b.dataset.a))return toast('Mode lecture : reviens sur ton compte pour agir');f(b.dataset.id,b.dataset.v,b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeSheet();if(e.key==='Enter'&&e.target.id&&e.target.id.startsWith('cm-')){e.preventDefault();A.comment(e.target.id.slice(3))}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='authF')return;e.preventDefault();const em=val('aE').toLowerCase(),pw=$('#aP')?$('#aP').value:'',err=$('#aErr'),btn=e.target.querySelector('[type=submit]');err.textContent='';btn.disabled=true;
  try{if(UI.auth==='reset'){const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});if(error)throw error;err.style.color='var(--ok)';err.textContent='Si ce mail existe, un lien vient de partir. Regarde aussi les spams.';return}
@@ -628,7 +649,7 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='authF')return;e.p
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.inv;if(!k||!INV)return;INV[k]=e.target.value;INV.dup=null;if(k==='cat')INV.manual=true;
  if(k==='vendor'&&!INV.manual){const c=classify(INV.vendor);INV.cat=INV.auto=c.c;INV.why=c.why;const s=$('#iC');if(s)s.value=c.c;const w=$('#iWhy');if(w)w.textContent='Classée automatiquement · '+c.why}});
 document.addEventListener('change',async e=>{const t=e.target;
- if(t.dataset&&t.dataset.pst){const p=S.posts.find(x=>x.id===t.dataset.pst);p.status=t.value;persist(p);render();return}
+ if(REAL)return;if(t.dataset&&t.dataset.pst){const p=S.posts.find(x=>x.id===t.dataset.pst);p.status=t.value;persist(p);render();return}
  if(t.dataset&&t.dataset.inv){INV[t.dataset.inv]=t.value;if(t.dataset.inv==='cat')INV.manual=true;return}
  const f=t.files&&t.files[0];if(!f)return;
  try{if(t.id==='proofImg'){PROOF.img=await readImg(f,900,.65);$('#proofPrev').innerHTML=`<div class="pv"><img src="${PROOF.img}" alt="Aperçu"></div>`}
