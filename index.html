@@ -36,6 +36,9 @@ a{color:var(--blue)}
 <style>
 .asbar{background:var(--gold);color:#14110a;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px;font-size:14px}.asbar .btn{background:#14110a;color:#f6efe0}
 .seg button{font-size:13.5px}
+.conf{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}.conf i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 2.6s ease-in forwards}@keyframes fall{to{top:110%;transform:rotate(720deg)}}
+.chest{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;text-align:left;cursor:pointer;background:linear-gradient(135deg,var(--warn2),var(--card));border-color:var(--gold)}.chest b{display:block;font-size:16px}.chest small{color:var(--mute)}.gift{font-size:38px;line-height:1}.gift.big{font-size:72px;animation:pop .6s ease-out}
+.bdg{background:var(--warn2);color:var(--warn);font-weight:700}.medal{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#14110a;margin-right:6px;font-size:13px}
 #top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
 .tb{max-width:640px;margin:auto;display:flex;align-items:center;gap:10px;padding:8px 16px}
 .logo{width:40px;height:40px;border-radius:10px;object-fit:cover;background:#000;flex:none}
@@ -261,22 +264,36 @@ function defaults(){const T=[];const t=(pole,title,pts,freq,delai,x={})=>T.push(
  const shop=[['Choisir la musique du minibus',30,null,0],['Goûter offert',50,null,3],["Choisir l'activité du samedi",100,null,0],['Place prioritaire pour une sortie',150,null,0],['Maillot HLT',300,3,25],['Place pour une sortie spéciale',400,2,30]].map(([n,p,stock,cost])=>({id:'shop_'+uid(),k:'shop',n,p,stock,cost}));
  return [...T,...shop,{id:'cats',k:'cats',list:DEFCATS},{id:'learned',k:'learned',map:{}}]}
 
-const COLL={rsvp:'rsvps',tpl:'tpl',run:'runs',prop:'props',help:'helps',notif:'notifs',event:'events',post:'posts',shop:'shop',req:'reqs',tx:'tx',ledger:'ledger'};
-const empty=()=>({rsvps:[],users:[],tpl:[],runs:[],props:[],helps:[],notifs:[],events:[],posts:[],shop:[],reqs:[],tx:[],ledger:[],me:{},cats:null,learned:null,poles:POLES.map(p=>({id:p.id,pts:0}))});
-let S=empty(),me=null,AUTH=null,sb=null,RECOV=false,STARTED=false,REAL=null;
+const COLL={att:'atts',rsvp:'rsvps',tpl:'tpl',run:'runs',prop:'props',help:'helps',notif:'notifs',event:'events',post:'posts',shop:'shop',req:'reqs',tx:'tx',ledger:'ledger'};
+const empty=()=>({atts:[],rsvps:[],users:[],tpl:[],runs:[],props:[],helps:[],notifs:[],events:[],posts:[],shop:[],reqs:[],tx:[],ledger:[],me:{},cats:null,learned:null,poles:POLES.map(p=>({id:p.id,pts:0}))});
+let S=empty(),me=null,AUTH=null,sb=null,RECOV=false,STARTED=false,REAL=null,OFFLINE=null;
 const SAFE=['close','tab','goAdm','findM','mv','mf','setPole','adm','jf','bf','bk','tpl','run','openC','bell','exitAs','tuto','reload'];
 const IMG={};
 
+const CHEST=[5,5,10,10,10,15,15,20,30];
+function hashN(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+const chestVal=(uid,k)=>CHEST[hashN(uid+'#'+k)%CHEST.length];
+const missionsDone=id=>S.ledger.filter(l=>l.uid===id&&l.n>0&&String(l.why||'').startsWith('Mission')).length;
+const SNAME=['Hiver','Printemps','Été','Automne'];
+const seasonKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(Math.floor(d.getMonth()/3)+1)};
+const seasonName=k=>{const[y,q]=k.split('-');return SNAME[+q-1]+' '+y};
+const PALIERS=[{p:100,r:'1 coffre surprise'},{p:250,r:'1 coffre surprise'},{p:400,r:'Badge 🥇 Champion de la saison'}];
+function seasonLedger(id,k){return S.ledger.filter(l=>l.uid===id&&seasonKey(l.at)===k).reduce((a,l)=>a+(+l.n||0),0)}
+function passChests(id){const ks=[...new Set(S.ledger.filter(l=>l.uid===id).map(l=>seasonKey(l.at)))];return ks.reduce((a,k)=>{const v=seasonLedger(id,k);return a+(v>=100?1:0)+(v>=250?1:0)},0)}
+function chestInfo(id){const earned=Math.floor(missionsDone(id)/5)+passChests(id),d=S.me[id]||{},opened=Math.min(+d.chests||0,earned);return{earned,opened,avail:earned-opened,next:5-(missionsDone(id)%5)}}
 function computePoints(){const L={};const PL={};for(const l of S.ledger){L[l.uid]=(L[l.uid]||0)+(+l.n||0);if(l.pole)PL[l.pole]=(PL[l.pole]||0)+(+l.n||0)}
+ for(const u of S.users){if(!u.pole)continue;const c=chestInfo(u.id);let b=0;for(let k=1;k<=c.opened;k++)b+=chestVal(u.id,k);if(b){L[u.id]=(L[u.id]||0)+b;PL[u.pole]=(PL[u.pole]||0)+b}}
  const SP={};for(const r of S.reqs)if(r.status!=='refusee')SP[r.who]=(SP[r.who]||0)+Math.max(0,+r.p||0);
  for(const u of S.users){u.earned=Math.max(0,L[u.id]||0);u.points=Math.max(0,u.earned-(SP[u.id]||0))}
- S.poles=POLES.map(p=>({id:p.id,pts:Math.max(0,PL[p.id]||0)}))}
+ const SK=seasonKey(now()),SPL={};for(const l of S.ledger)if(l.pole&&seasonKey(l.at)===SK)SPL[l.pole]=(SPL[l.pole]||0)+(+l.n||0);
+ for(const u of S.users){if(!u.pole)continue;let sp=0;S.ledger.forEach(l=>{if(l.uid===u.id&&seasonKey(l.at)===SK)sp+=+l.n||0});const d=S.me[u.id]||{},c=chestInfo(u.id);(d.chestAt||[]).slice(0,c.opened).forEach((t,i)=>{if(seasonKey(t)===SK){sp+=chestVal(u.id,i+1);SPL[u.pole]=(SPL[u.pole]||0)+chestVal(u.id,i+1)}});u.season=Math.max(0,sp)}
+ S.poles=POLES.map(p=>({id:p.id,pts:Math.max(0,SPL[p.id]||0),total:Math.max(0,PL[p.id]||0)}))}
 async function loadAll(){const {data:pr,error:e1}=await sb.from('profiles').select('*');if(e1)throw e1;
  let rows=[],from=0;for(;;){const {data,error}=await sb.from('docs').select('id,kind,data').neq('kind','img').range(from,from+999);if(error)throw error;rows=rows.concat(data||[]);if(!data||data.length<1000)break;from+=1000}
  const N=empty();for(const r of rows){const d=Object.assign({},r.data,{id:r.id,k:r.kind});if(COLL[r.kind])N[COLL[r.kind]].push(d);else if(r.kind==='me')N.me[d.uid]=d;else if(r.kind==='cats')N.cats=d;else if(r.kind==='learned')N.learned=d}
  N.users=(pr||[]).filter(u=>u.role!=='retire').map(u=>({...u,pole:u.pole||'',jeune:!!u.pole}));
  for(const e of N.events){e.rsvp={};for(const r of N.rsvps)if(r.ev===e.id)e.rsvp[r.uid]=r.v}
- S=N;computePoints();me=AUTH?S.users.find(u=>u.id===AUTH.id)||null:null;if(REAL){const t=S.users.find(u=>u.id===REAL.as);if(t&&me){REAL.me=me;me=t}else REAL=null}}
+ S=N;computePoints();OFFLINE=null;try{localStorage.setItem('hlt_cache',JSON.stringify({at:Date.now(),uid:AUTH&&AUTH.id,S:N}))}catch(e){}me=AUTH?S.users.find(u=>u.id===AUTH.id)||null:null;if(REAL){const t=S.users.find(u=>u.id===REAL.as);if(t&&me){REAL.me=me;me=t}else REAL=null}}
 async function persist(...os){for(const o of os){if(!o)continue;const {error}=await sb.from('docs').upsert({id:o.id,kind:o.k,data:o,updated_at:new Date().toISOString()});if(error){toast('Pas enregistré : '+error.message);refresh();return false}}return true}
 function add(kind,o){o.k=kind;o.id=o.id||kind+'_'+uid();if(COLL[kind])S[COLL[kind]].push(o);persist(o);return o}
 function removeDoc(o){if(COLL[o.k])S[COLL[o.k]]=S[COLL[o.k]].filter(x=>x.id!==o.id);sb.from('docs').delete().eq('id',o.id).then(({error})=>{if(error)toast('Pas supprimé : '+error.message)})}
@@ -290,16 +307,30 @@ async function refresh(){if(!AUTH)return;try{await loadAll();render()}catch(e){}
 
 const user=id=>S.users.find(u=>u.id===id);
 const nm=id=>user(id)?.name||'?';
-const P=id=>POLES.find(p=>p.id===id)||{n:'—',s:'—',c:'#888'};
+const P=id=>id==='all'?{id:'all',n:'Tous les pôles',s:'Tous',c:'#d9a73a'}:POLES.find(p=>p.id===id)||{n:'—',s:'—',c:'#888'};
 const isAdmin=()=>me&&me.role==='admin';
 const isMember=()=>me&&(me.role==='admin'||me.role==='jeune');
 const tplOf=r=>S.tpl.find(t=>t.id===r.tid);
 const cats=()=>(S.cats&&S.cats.list)||DEFCATS;
 const learned=()=>(S.learned&&S.learned.map)||{};
+function history(id){const out=S.ledger.filter(l=>l.uid===id).map(l=>({n:+l.n,why:l.why||'',at:l.at}));
+ const d=S.me[id]||{},c=chestInfo(id);for(let k=1;k<=c.opened;k++)out.push({n:chestVal(id,k),why:'Coffre surprise',at:(d.chestAt||[])[k-1]||0});
+ S.reqs.filter(r=>r.who===id&&r.status!=='refusee').forEach(r=>{const it=S.shop.find(i=>i.id===r.item);out.push({n:-(+r.p||0),why:'Boutique : '+(it?it.n:'récompense'),at:r.at})});
+ return out.sort((a,b)=>b.at-a.at)}
+function top4(pid){const m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);const t={};S.ledger.forEach(l=>{if(l.at>=m0.getTime()&&l.n>0&&user(l.uid)?.pole===pid)t[l.uid]=(t[l.uid]||0)+(+l.n)});
+ return Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,n])=>({u:user(id),n})).filter(x=>x.u)}
+function badges(u){const L=S.ledger.filter(l=>l.uid===u.id),m=missionsDone(u.id),pen=L.some(l=>l.n<0&&/Pénalité|Retiré/.test(l.why||'')),tk=L.filter(l=>l.n>0&&/tiktok/i.test(l.why||'')).length,pr=L.filter(l=>l.n>0&&/présence|Présent/i.test(l.why||'')).length,tm=S.runs.filter(r=>r.status==='validee'&&r.places>1&&r.team.includes(u.id)).length;
+ const bk=L.filter(l=>l.n>0&&/trésorerie|vente|financement/i.test(l.why||'')).length,ng=L.filter(l=>l.n>0&&/partenaire/i.test(l.why||'')).length,ev=L.filter(l=>l.n>0&&/événement|journée spéciale|sortie/i.test(l.why||'')).length;
+ return [[m>=1,"🚀 C'est parti"],[m>=10,'👑 Le/La Boss'],[m>=25,'🔥 El Jefe'],[m>=5&&!pen,'⏱️ Toujours carré'],[tk>=5,'🎬 Roi/Reine du TikTok'],[pr>=3,'🧱 Le/La Pilier'],[tm>=3,'🤝 Collègue en or'],[bk>=3,'💸 Le/La Banquier'],[ng>=3,'📞 Le/La Négociateur'],[ev>=3,"🎉 L'Organisateur"],[u.earned>=300,'🏆 Légende du quartier'],[[...new Set(L.map(l=>seasonKey(l.at)))].some(k=>seasonLedger(u.id,k)>=400),'🥇 Champion de la saison']].filter(b=>b[0]).map(b=>b[1])}
+const badgeRow=u=>{const b=badges(u);return b.length?`<div class="mates">${b.map(x=>`<span class="mate bdg">${esc(x)}</span>`).join('')}</div>`:''};
+const top4Html=pid=>{const t=top4(pid);return `<section class="card"><h2>Top 4 du mois</h2>${t.length?t.map((x,i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${esc(x.u.name)}</span><b>+${x.n} pts</b></div>`).join(''):'<p class="empty">Personne encore ce mois-ci. Lance-toi !</p>'}</section>`};
 const meDoc=()=>S.me[me.id]||(S.me[me.id]={id:'me_'+me.id,k:'me',uid:me.id,tuto:false,abandons:{}});
 const level=u=>{let l=LEVELS[0],nx=LEVELS[1];for(let i=0;i<LEVELS.length;i++){if(u.earned>=LEVELS[i].m){l=LEVELS[i];nx=LEVELS[i+1]||null}}return{l,nx}};
 const ACTIVE=['recrute','encours','attente','refusee'];
 const myActive=()=>S.runs.filter(r=>(r.team||[]).includes(me.id)&&ACTIVE.includes(r.status));
+const myLimit=()=>myActive().filter(r=>!r.goal).length;
+const salesWait=()=>S.runs.flatMap(r=>(r.sales||[]).filter(x=>x.status==='attente').map(x=>({r,x})));
+const goalDone=r=>(r.sales||[]).filter(x=>x.status==='ok').length;
 function hintOf(t){if(t.hint)return t.hint;const x=norm(t.title);
  if(x.includes('tiktok'))return 'Le lien du TikTok publié';if(x.includes('montage')||x.includes('court metrage')||x.includes('video'))return 'Le lien de la vidéo (TikTok, Drive…) ou une capture';
  if(x.includes('contact')||x.includes('partenaire')||x.includes('mail'))return 'Une capture du mail ou du message envoyé';if(x.includes('reserv'))return 'Une capture de la confirmation de réservation';
@@ -309,6 +340,7 @@ const finalPts=t=>Math.round(t.pts*(t.delai==='urgent'?1.5:1));
 function deadline(t){if(t.delai==='urgent'){const d=new Date();d.setDate(d.getDate()+((7-d.getDay())%7));return ymd(d)}if(t.delai==='date'&&t.date)return t.date;return dayOff({s1:7,s2:14,m1:30}[t.delai]||7)}
 const delaiTxt=t=>t.delai==='urgent'?`Urgent · avant ${fmtD(deadline(t))}`:t.delai==='date'&&t.date?`Avant le ${fmtD(t.date)}`:`${DELAI[t.delai]||'1 semaine'} pour la faire`;
 function tState(t,u){const rs=S.runs.filter(r=>r.tid===t.id&&r.status!=='echec');
+ if(t.goal){return u&&rs.some(r=>r.team.includes(u.id))?{s:'deja'}:{s:'dispo'}}
  const rec=rs.find(r=>r.status==='recrute');if(rec)return{s:'recrute',run:rec};
  if(t.freq==='unique')return rs.length?{s:'pris',run:rs[0]}:{s:'dispo'};
  if(t.freq==='hebdo')return rs.some(r=>weekKey(r.at)===weekKey(now()))?{s:'plus tard',next:nextMonday()}:{s:'dispo'};
@@ -318,15 +350,23 @@ function tState(t,u){const rs=S.runs.filter(r=>r.tid===t.id&&r.status!=='echec')
   if(t.cap&&rs.filter(r=>r.team.includes(u.id)&&monthKey(r.at)===monthKey(now())).length>=t.cap)return{s:'cap',next:nextMonth()}}
  return{s:'dispo'}}
 const availCount=pid=>S.tpl.filter(t=>t.pole===pid&&!t.aide&&['dispo','recrute'].includes(tState(t).s)).length;
-const pendingCount=()=>S.runs.filter(r=>r.status==='attente').length+S.props.filter(p=>p.status==='attente').length+S.helps.filter(h=>h.status==='attente').length+S.reqs.filter(r=>r.status==='attente').length;
+const pendingCount=()=>salesWait().length+S.runs.filter(r=>r.status==='attente').length+S.props.filter(p=>p.status==='attente').length+S.helps.filter(h=>h.status==='attente').length+S.reqs.filter(r=>r.status==='attente').length;
 const notify=(to,text)=>add('notif',{to,text,at:now(),read:false});
 function gain(u,n,why){if(!u||!n)return;add('ledger',{uid:u.id,pole:u.pole||'',n,why,at:now(),by:me.id});computePoints()}
 
+function saleApply(r,x,by){if(x.status!=='attente')return;x.status='ok';x.by=by;const d=goalDone(r),u=user(r.team[0]);
+ if(d===r.goal){gain(u,r.pts,'Mission : '+r.title);notify(r.team[0],`🎉 Objectif atteint : « ${r.title} » +${r.pts} pts`)}
+ else if(d>r.goal&&r.extra){gain(u,r.extra,'Bonus vente : '+r.title);notify(r.team[0],`+${r.extra} pts : ${r.unit||'unité'} en plus vendu(e) !`)}
+ else notify(r.team[0],`Vente validée : ${d}/${r.goal} pour « ${r.title} »`)}
+function ensureGoals(){if(!me||!me.jeune||REAL||OFFLINE)return;S.tpl.filter(t=>t.goal&&t.pole==='all').forEach(t=>{if(!S.runs.some(r=>r.tid===t.id&&r.team.includes(me.id)))add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]})})}
 function validateRun(r,by){if(r.status!=='attente')return;Object.assign(r,{status:'validee',by,validatedAt:now()});persist(r);
  r.team.forEach(id=>{gain(user(id),r.pts,'Mission : '+r.title);notify(id,`Mission validée${by==='auto'?' automatiquement':''} : « ${r.title} » +${r.pts} pts`)})}
 function failRun(r,why){const pen=Math.ceil(r.pts/2);r.team.forEach(id=>{gain(user(id),-pen,'Pénalité : '+r.title);notify(id,`−${pen} pts : « ${r.title} » (${why}). La mission retourne dans la banque.`)});Object.assign(r,{status:'echec',pen,why});persist(r)}
 function autoRun(){if(REAL||!isAdmin())return;let n=0;
  for(const r of S.runs){
+  if(r.goal){let ch=false;(r.sales||[]).forEach(x=>{if(x.status==='attente'&&now()-x.at>=48*3600000){saleApply(r,x,'auto');ch=true;n++}});
+   if(r.status==='encours'&&r.dl&&now()>endDay(r.dl)){r.status=goalDone(r)>=r.goal?'validee':'echec';r.why=goalDone(r)>=r.goal?'':'objectif non atteint';r.pen=0;ch=true;n++}
+   if(ch)persist(r);continue}
   if(r.penDue){gain(user(r.penDue.uid),-r.penDue.n,'Pénalité abandon : '+r.title);delete r.penDue;persist(r);n++}
   if(r.status==='attente'&&r.submittedAt&&now()-r.submittedAt>=48*3600000){validateRun(r,'auto');n++}
   else if(['encours','refusee'].includes(r.status)&&r.dl&&now()>endDay(r.dl)){failRun(r,'échéance dépassée');n++}
@@ -350,7 +390,7 @@ function vLogin(){const m=UI.auth;return `<section class="login hero">
  <p class="sub">Prends des missions, gagne des points pour toi et ton pôle.</p>
  <form id="authF" autocomplete="on">
   <div class="seg"><button type="button" class="${m==='login'?'on':''}" data-a="auth" data-id="login">Connexion</button><button type="button" class="${m==='signup'?'on':''}" data-a="auth" data-id="signup">Créer mon compte</button></div>
-  ${m==='signup'?'<label class="f">Prénom<input id="aN" autocomplete="given-name" required></label>':''}
+  ${m==='signup'?`<label class="f">Prénom<input id="aN" autocomplete="given-name" required></label><label class="f">Mon pôle<select id="aW">${POLES.map(p=>`<option value="${p.id}">${esc(p.n)}</option>`).join('')}<option value="adulte">Je suis animateur / référent</option></select></label>`:''}
   <label class="f">Adresse mail<input id="aE" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required></label>
   ${m!=='reset'?`<label class="f">Mot de passe${m==='signup'?' (6 caractères minimum)':''}<input id="aP" type="password" minlength="6" autocomplete="${m==='signup'?'new-password':'current-password'}" required></label>`:''}
   <p class="err" id="aErr"></p>
@@ -358,7 +398,7 @@ function vLogin(){const m=UI.auth;return `<section class="login hero">
   ${m==='login'?'<button type="button" class="btn ghost sm" data-a="auth" data-id="reset">Mot de passe oublié ?</button>':m==='reset'?'<button type="button" class="btn ghost sm" data-a="auth" data-id="login">Retour</button>':''}
  </form><p class="sub" style="font-size:13.5px">Tu restes connecté sur ce téléphone.</p></section>`}
 function vWait(){return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p><h1 style="font-size:34px;color:var(--gold)">Compte créé !</h1><p>Un admin doit te mettre dans ton pôle. Dès que c'est fait, l'appli s'ouvre.</p><button class="btn gold" data-a="reload">Actualiser</button></section><button class="btn ghost full" data-a="logout">Se déconnecter</button>`}
-function vTop(){const n=myNotifs().filter(x=>!x.read).length;return `${REAL?`<div class="asbar"><span>Tu vois l'appli comme <b>${esc(me.name)}</b> · lecture seule</span><button class="btn sm gold" data-a="exitAs">Revenir</button></div>`:''}<div class="tb"><img class="logo" src="${LOGO}" alt="HLT"><div class="tt">${TABS[UI.tab]}</div>
+function vTop(){const n=myNotifs().filter(x=>!x.read).length;return `${OFFLINE?`<div class="asbar" style="background:var(--line);color:var(--ink)"><span>Hors connexion · infos du ${new Date(OFFLINE).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span><button class="btn sm" data-a="reload">Réessayer</button></div>`:''}${REAL?`<div class="asbar"><span>Tu vois l'appli comme <b>${esc(me.name)}</b> · lecture seule</span><button class="btn sm gold" data-a="exitAs">Revenir</button></div>`:''}<div class="tb"><img class="logo" src="${LOGO}" alt="HLT"><div class="tt">${TABS[UI.tab]}</div>
  <button class="ib" data-a="bell" aria-label="Notifications">${svg('bell')}${n?`<span class="bd">${n}</span>`:''}</button>
  <button class="av" style="--pc:${me.pole?P(me.pole).c:'var(--gold)'}" data-a="profile" aria-label="Mon profil">${esc((me.name||'?')[0])}</button></div>`}
 function vNav(){const p=pendingCount();return `<div class="nv">${tabsFor().map(k=>`<button class="${UI.tab===k?'on':''}" data-a="tab" data-id="${k}">${svg(k)}${TABS[k]}${k==='admin'&&p?`<span class="bd">${p}</span>`:''}</button>`).join('')}</div>`}
@@ -369,34 +409,41 @@ const nextEvent=()=>S.events.filter(e=>dLeft(e.date)>=0).sort((a,b)=>(a.date+a.t
 const evCard=e=>e?`<button class="card next" data-a="tab" data-id="agenda" style="text-align:left;cursor:pointer"><span class="ico">${svg('agenda')}</span><div><small>Prochain événement</small><b>${esc(e.title)}</b><small>${fmtD(e.date)} · ${esc(e.time)} · ${esc(e.place)}</small></div></button>`:'';
 const remList=rem=>rem.length?`<div class="list">${rem.map(r=>`<p class="note ${r.r?'r':''}">${esc(r.x)}</p>`).join('')}</div>`:'';
 
+function seasonCard(){const k=seasonKey(now()),v=me.season||0,nx=PALIERS.find(p=>v<p.p),pv=[...PALIERS].reverse().find(p=>v>=p.p);
+ return `<section class="card"><div class="row sp"><h2>Saison ${esc(seasonName(k))}</h2><b>${v} pts</b></div>${nx?`<div class="prog"><div class="bar"><i style="width:${Math.min(100,Math.round(v/nx.p*100))}%"></i></div><small>${nx.p} pts : ${esc(nx.r)}</small></div>`:'<p class="note">Saison terminée au max. Champion !</p>'}<p class="demo">Le classement des pôles repart à zéro à chaque saison (tous les 3 mois). Ton niveau et ton solde restent.</p></section>`}
+const MOIS=t=>new Date(t).toLocaleDateString('fr-FR',{month:'long'});
+function votesFor(mk){const c={};Object.values(S.me).forEach(d=>{const v=d.votes&&d.votes[mk];if(v&&user(v))c[v]=(c[v]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])}
 function vHome(){const rem=reminders();
  if(!me.jeune){const late=S.runs.filter(r=>r.status==='encours'&&r.dl&&dLeft(r.dl)<=1).length,low=S.tpl.length?POLES.filter(p=>availCount(p.id)<3).length:0;
   return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p><h1 style="font-size:34px;color:var(--gold)">Le QG des admins</h1>
   <div class="tiles"><button class="tile" data-a="goAdm" data-id="valider"><b>${pendingCount()}</b><span>À valider</span></button><button class="tile" data-a="goAdm" data-id="banque"><b>${late}</b><span>Échéance proche</span></button><button class="tile" data-a="goAdm" data-id="banque"><b>${low}</b><span>Banque presque vide</span></button></div></section>
   ${!S.tpl.length?'<section class="card"><h2>Bienvenue !</h2><p>La banque est vide. Charge les missions HLT de départ, la boutique et les catégories du budget en un clic.</p><button class="btn gold big" data-a="init">Charger les missions HLT</button></section>':''}
-  ${remList(rem)}<section class="card"><h2>Classement des pôles</h2>${ranking()}</section>${evCard(nextEvent())}`}
+  ${remList(rem)}<section class="card"><h2>Classement de la saison</h2>${ranking()}<p class="demo">Saison ${esc(seasonName(seasonKey(now())))} · remise à zéro tous les 3 mois</p></section>${evCard(nextEvent())}`}
  const {l,nx}=level(me),act=myActive().sort((a,b)=>String(a.dl||'9').localeCompare(String(b.dl||'9'))),nxt=act[0],pos=[...S.poles].sort((a,b)=>b.pts-a.pts).findIndex(p=>p.id===me.pole)+1;
  return `<section class="hero"><div class="row sp"><p class="hi">Salut ${esc(me.name)}</p><span class="lvl">${svg('star').replace('<svg','<svg style="width:15px;height:15px;fill:var(--gold);stroke:none"')}${l.n}</span></div>
   <div class="bp">${me.points}<small>pts</small></div>
-  ${nx?`<div class="row"><div class="bar"><i style="width:${Math.min(100,Math.round((me.earned-l.m)/(nx.m-l.m)*100))}%"></i></div><small>encore ${nx.m-me.earned} pts pour ${nx.n}</small></div>`:'<small>Niveau max atteint. Respect.</small>'}</section>
+  ${nx?`<div class="row"><div class="bar"><i style="width:${Math.min(100,Math.round((me.earned-l.m)/(nx.m-l.m)*100))}%"></i></div><small>encore ${nx.m-me.earned} pts pour ${nx.n}</small></div>`:'<small>Niveau max atteint. Respect.</small>'}<button class="btn sm" style="background:#ffffff1f;color:#f6efe0;justify-self:start" data-a="hist">Voir l'historique de mes points</button></section>
+ ${(()=>{const c=chestInfo(me.id);return c.avail>0?`<button class="card chest" data-a="openChest"><span class="gift">🎁</span><div><b>${c.avail>1?c.avail+' coffres surprise':'Coffre surprise'} à ouvrir !</b><small>Appuie pour découvrir ton gain</small></div></button>`:`<p class="demo" style="text-align:center">🎁 Encore ${c.next} mission${c.next>1?'s':''} validée${c.next>1?'s':''} avant ton prochain coffre surprise</p>`})()}
  <button class="btn gold big full" data-a="findM">Trouver une mission</button>${remList(rem)}
+ ${seasonCard()}
+ ${badges(me).length?`<section class="card"><h2>Mes badges</h2>${badgeRow(me)}</section>`:''}
  ${nxt?`<section class="card"><div class="sec" style="margin:0"><h2>À faire</h2><span class="mute">${act.length} en cours</span></div>${runCard(nxt)}</section>`:''}
  ${evCard(nextEvent())}
- <section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${P(me.pole).c};width:14px;height:14px"></span>${esc(P(me.pole).n)}</h2><span class="st">${pos}${pos===1?'er':'e'} sur 4</span></div>${ranking(me.pole)}<p class="demo">Chaque point gagné compte pour toi et pour ton pôle. La boutique ne fait jamais baisser le pôle.</p></section>`}
+ <section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${P(me.pole).c};width:14px;height:14px"></span>${esc(P(me.pole).n)}</h2><span class="st">${pos}${pos===1?'er':'e'} sur 4</span></div>${ranking(me.pole)}<p class="demo">Chaque point gagné compte pour toi et pour ton pôle. La boutique ne fait jamais baisser le pôle.</p></section>${top4Html(me.pole)}`}
 
 function tplCard(t,u){const st=tState(t,u),pts=finalPts(t),off=!['dispo','recrute'].includes(st.s);
- const tags=[t.delai==='urgent'?`<span class="tag u">Urgent</span>`:'',t.places>1?`<span class="tag t">À ${t.places}${st.s==='recrute'?` · ${st.run.team.length}/${t.places} inscrits`:''}</span>`:'<span class="tag">Solo</span>',`<span class="tag">${esc(FREQ[t.freq]||'')}</span>`,t.aide?`<span class="tag t">Aide · ${esc(P(t.pole).s)}</span>`:'',
+ const tags=[t.goal?`<span class="tag t">Objectif : ${t.goal} ${esc(t.unit||'')}${t.goal>1?'s':''}</span>`:'',t.pole==='all'?'<span class="tag t">Pour tous</span>':'',t.delai==='urgent'?`<span class="tag u">Urgent</span>`:'',t.places>1?`<span class="tag t">À ${t.places}${st.s==='recrute'?` · ${st.run.team.length}/${t.places} inscrits`:''}</span>`:'<span class="tag">Solo</span>',`<span class="tag">${esc(FREQ[t.freq]||'')}</span>`,t.aide?`<span class="tag t">Aide · ${esc(P(t.pole).s)}</span>`:'',
   st.s==='plus tard'||st.s==='cap'?`<span class="tag">Revient le ${fmtD(st.next)}</span>`:'',st.s==='pris'?'<span class="tag">Déjà prise</span>':'',st.s==='deja'?'<span class="tag">Tu l\'as déjà</span>':''].join('');
  return `<button class="mc ${off?'off':''}" style="--c:${t.delai==='urgent'?'var(--red)':P(t.pole).c}" data-a="tpl" data-id="${esc(t.id)}"><span class="sb"></span><div><h3>${t.star?'★ ':''}${esc(t.title)}</h3><div class="tags">${tags}</div></div><div class="pts">+${pts}<small>pts</small></div></button>`}
 function runBadge(r){return {recrute:'<span class="st todo">Équipe en cours</span>',encours:r.dl&&dLeft(r.dl)<=1?'<span class="st ko">À rendre '+rel(r.dl)+'</span>':'<span class="st todo">À faire · '+(r.dl?rel(r.dl):'')+'</span>',attente:'<span class="st wait">En attente de validation</span>',refusee:'<span class="st ko">Preuve refusée</span>',validee:`<span class="st done">+${r.pts} pts</span>`,echec:`<span class="st ko">${r.pen?'−'+r.pen+' pts':'Libérée'}</span>`}[r.status]||''}
-function runCard(r){return `<button class="mc" style="--c:${P(r.pole).c}" data-a="run" data-id="${esc(r.id)}"><span class="sb"></span><div><h3>${esc(r.title)}</h3><div class="tags">${runBadge(r)}${r.places>1?`<span class="tag t">${r.team.length}/${r.places}</span>`:''}</div></div><div class="pts">+${r.pts}<small>pts</small></div></button>`}
+function runCard(r){return `<button class="mc" style="--c:${P(r.pole).c}" data-a="run" data-id="${esc(r.id)}"><span class="sb"></span><div><h3>${esc(r.title)}</h3><div class="tags">${r.goal?`<span class="st ${goalDone(r)>=r.goal?'done':'todo'}">${goalDone(r)}/${r.goal} ${esc(r.unit||'')}${r.goal>1?'s':''}${(r.sales||[]).some(x=>x.status==='attente')?' · en attente':''}</span>`:runBadge(r)}${r.places>1?`<span class="tag t">${r.team.length}/${r.places}</span>`:''}</div></div><div class="pts">+${r.pts}<small>pts</small></div></button>`}
 
 function vMissions(){const act=myActive();
  const seg=`<div class="seg"><button class="${UI.mv==='bank'?'on':''}" data-a="mv" data-id="bank">La banque</button><button class="${UI.mv==='mine'?'on':''}" data-a="mv" data-id="mine">Mes missions (${act.length})</button></div>`;
  if(UI.mv==='mine'){const done=S.runs.filter(r=>r.team.includes(me.id)&&['validee','echec'].includes(r.status)).sort((a,b)=>(b.validatedAt||b.at)-(a.validatedAt||a.at)).slice(0,10);
   return `${seg}<div class="list">${act.map(runCard).join('')||'<p class="empty">Aucune mission en cours.<br><button class="btn gold" style="margin-top:12px" data-a="mv" data-id="bank">Voir la banque</button></p>'}</div>
   ${done.length?`<details class="card"><summary><b>Historique (${done.length})</b></summary><div class="list" style="margin-top:10px">${done.map(runCard).join('')}</div></details>`:''}`}
- let L=S.tpl.filter(t=>t.pole===me.pole||t.aide);
+ let L=S.tpl.filter(t=>t.pole===me.pole||t.aide||t.pole==='all');
  if(UI.mf==='urgent')L=L.filter(t=>t.delai==='urgent');if(UI.mf==='solo')L=L.filter(t=>t.places===1);if(UI.mf==='team')L=L.filter(t=>t.places>1);
  const rank=t=>{const s=tState(t,me).s;return (['dispo','recrute'].includes(s)?0:2)+(t.delai==='urgent'?-1:0)};L.sort((a,b)=>rank(a)-rank(b)||finalPts(b)-finalPts(a));
  return `${seg}<div class="chips">${[['tout','Tout'],['urgent','Urgent'],['solo','Solo'],['team','À plusieurs']].map(([k,l])=>`<button class="chip ${UI.mf===k?'on':''}" data-a="mf" data-id="${k}">${l}</button>`).join('')}</div>
@@ -414,7 +461,14 @@ function tplSheet(id){const t=S.tpl.find(x=>x.id===id);if(!t)return;const st=tSt
  ${st.s==='recrute'?`<div class="mates">${st.run.team.map(i=>`<span class="mate">${esc(nm(i))}</span>`).join('')}${Array(Math.max(0,t.places-st.run.team.length)).fill('<span class="mate e">Place libre</span>').join('')}</div><p class="demo">La mission démarre quand l'équipe est complète. Pas complète en 7 jours : libérée sans pénalité.</p>`:''}
  ${act}${isAdmin()?`<button class="btn ghost full" data-a="editT" data-id="${esc(t.id)}">Modifier la mission</button>`:''}<details><summary class="demo">Les règles</summary><p class="demo" style="margin-top:6px">Échéance dépassée ou 2 preuves refusées : tu perds la moitié des points de la mission et elle retourne dans la banque. Tu peux abandonner gratuitement une fois par mois.</p></details>`)}
 function proofHtml(p){p=p||{};return (p.imgId||p.text||p.link)?`<div class="pv">${imgTag(p.imgId,'Preuve')}${p.text?`<p>${esc(p.text)}</p>`:''}${okUrl(p.link)?`<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a>`:''}</div>`:''}
-function runSheet(id){const r=S.runs.find(x=>x.id===id);if(!r)return;const mine=r.team.includes(me.id);
+function goalSheet(r){const mine=r.team.includes(me.id),d=goalDone(r),open=r.status==='encours';
+ sheet(`<h2>${esc(r.title)}</h2><div class="pts" style="text-align:left;font-size:44px;color:var(--gold2)">${d}/${r.goal}<small>${esc(r.unit||'')}${r.goal>1?'s':''} validé(s)</small></div>
+ <div class="prog"><div class="bar"><i style="width:${Math.min(100,Math.round(d/r.goal*100))}%"></i></div></div>
+ <div class="kv"><span>Objectif atteint</span><b>+${r.pts} pts</b><span>En plus</span><b>${r.extra?`+${r.extra} pts par ${esc(r.unit||'unité')} au-delà de ${r.goal}`:'—'}</b>${r.dl?`<span>Jusqu'au</span><b>${fmtD(r.dl)} (${rel(r.dl)})</b>`:''}${mine?'':`<span>Jeune</span><b>${esc(nm(r.team[0]))}</b>`}</div>
+ <div>${(r.sales||[]).map((x,i)=>`<div class="nt">${esc(r.unit||'Unité')} n°${i+1} · <b style="color:${x.status==='ok'?'var(--ok)':x.status==='ko'?'var(--red)':'var(--warn)'}">${x.status==='ok'?'validé':x.status==='ko'?'refusé':'en attente'}</b>${x.proof&&x.proof.text?`<small>${esc(x.proof.text)}</small>`:''}</div>`).join('')}</div>
+ ${mine&&open?`<button class="btn gold full big" data-a="sale" data-id="${esc(r.id)}">J'ai vendu un ${esc(r.unit||'')}</button>`:''}
+ ${!open?`<p class="note">${d>=r.goal?'Mission réussie 🎉':'Mission terminée'}</p>`:''}<p class="demo">Pas de pénalité si l'objectif n'est pas atteint à la fin.</p>`)}
+function runSheet(id){const r=S.runs.find(x=>x.id===id);if(!r)return;if(r.goal)return goalSheet(r);const mine=r.team.includes(me.id);
  const btns=mine?[['encours','refusee'].includes(r.status)?`<button class="btn gold full big" data-a="proof" data-id="${esc(r.id)}">J'ai terminé</button>`:'',['encours','refusee'].includes(r.status)?`<button class="btn ghost full" data-a="help" data-id="${esc(r.id)}">J'ai besoin d'aide</button>`:'',ACTIVE.includes(r.status)&&r.status!=='attente'?`<button class="btn ghost full" data-a="quit" data-id="${esc(r.id)}">Abandonner</button>`:''].join(''):'';
  sheet(`<h2>${esc(r.title)}</h2><div class="row">${runBadge(r)}</div>
  <div class="kv"><span>Points</span><b>+${r.pts} pts${r.places>1?' chacun':''}</b>${r.dl?`<span>À rendre</span><b>${fmtD(r.dl)} (${rel(r.dl)})</b>`:''}<span>Équipe</span><b>${r.team.map(i=>esc(nm(i))).join(', ')}${r.places>r.team.length?` · ${r.places-r.team.length} place(s) libre(s)`:''}</b>${r.refusals?`<span>Refus</span><b>${r.refusals}/2</b>`:''}</div>
@@ -424,7 +478,9 @@ function runSheet(id){const r=S.runs.find(x=>x.id===id);if(!r)return;const mine=
  ${r.status!=='encours'?proofHtml(r.proof):''}${btns}${isAdmin()&&ACTIVE.includes(r.status)?`<div class="vc"><h3>Gérer (admin)</h3>${r.team.map(i=>`<div class="row sp"><b>${esc(nm(i))}</b><div class="row"><button class="btn ghost sm" data-a="kick" data-id="${esc(r.id)}" data-v="${esc(i)}|0">Retirer</button><button class="btn ghost sm" data-a="kick" data-id="${esc(r.id)}" data-v="${esc(i)}|1">Retirer avec pénalité</button></div></div>`).join('')}<button class="btn ghost sm" data-a="requeue" data-id="${esc(r.id)}">Remettre dans la banque</button></div>`:''}`)}
 
 function vValider(){const wait=S.runs.filter(r=>r.status==='attente').sort((a,b)=>a.submittedAt-b.submittedAt),props=S.props.filter(p=>p.status==='attente'),helps=S.helps.filter(h=>h.status==='attente'),reqs=S.reqs.filter(r=>r.status==='attente');
- return `<div class="sec"><h2>Preuves</h2><span class="mute">${wait.length}</span></div>
+ const sw=salesWait();
+ return `${sw.length?`<div class="sec"><h2>Ventes à valider</h2><span class="mute">${sw.length}</span></div><div class="list">${sw.map(({r,x})=>`<article class="vc"><div class="row sp"><b>${esc(nm(r.team[0]))}</b><span class="st wait">auto dans ${Math.max(0,48-hrs(now()-x.at))} h</span></div><h3>${esc(r.title)} · ${goalDone(r)}/${r.goal}</h3>${proofHtml(x.proof)}<div class="row"><button class="btn ok" data-a="saleOk" data-id="${esc(r.id)}" data-v="${esc(x.id)}">Valider la vente</button><button class="btn ghost" data-a="saleKo" data-id="${esc(r.id)}" data-v="${esc(x.id)}">Refuser</button></div></article>`).join('')}</div>`:''}
+ <div class="sec"><h2>Preuves</h2><span class="mute">${wait.length}</span></div>
  <div class="list">${wait.map(r=>`<article class="vc"><div class="row sp"><span class="st"><span class="pdot" style="--c:${P(r.pole).c}"></span>${esc(P(r.pole).s)}</span><span class="st wait">auto dans ${Math.max(0,48-hrs(now()-r.submittedAt))} h</span></div>
   <h3>${esc(r.title)}</h3><p class="meta">${r.team.map(i=>esc(nm(i))).join(', ')} · +${r.pts} pts${r.refusals?' · déjà refusée 1 fois':''}</p>${proofHtml(r.proof)}
   <div class="row"><button class="btn ok" data-a="valR" data-id="${esc(r.id)}">Valider</button><button class="btn ghost" data-a="refR" data-id="${esc(r.id)}">Refuser</button></div></article>`).join('')||'<p class="empty">Aucune preuve en attente.</p>'}</div>
@@ -435,7 +491,7 @@ function vValider(){const wait=S.runs.filter(r=>r.status==='attente').sort((a,b)
  ${reqs.length?`<div class="sec"><h2>Échanges boutique</h2><span class="mute">${reqs.length}</span></div><div class="list">${reqs.map(r=>{const it=S.shop.find(i=>i.id===r.item);return `<article class="vc"><h3>${esc(it?.n||'Récompense')}</h3><p class="meta">${esc(nm(r.who))} · ${+r.p||0} pts${it&&it.cost?` · ${eur(it.cost)} au budget`:''}</p><div class="row"><button class="btn ok" data-a="valQ" data-id="${esc(r.id)}">Remise</button><button class="btn ghost" data-a="refQ" data-id="${esc(r.id)}">Refuser</button></div></article>`}).join('')}</div>`:''}
  <p class="demo">Les preuves en attente depuis 48 h sont validées automatiquement dès qu'un admin ouvre l'appli.</p>`}
 
-function vBanque(){const pid=UI.pole,L=S.tpl.filter(t=>t.pole===pid),live=S.runs.filter(r=>r.pole===pid&&ACTIVE.includes(r.status)),n=availCount(pid);
+function vBanque(){const pid=UI.pole,L=S.tpl.filter(t=>t.pole===pid||t.pole==='all'),live=S.runs.filter(r=>r.pole===pid&&ACTIVE.includes(r.status)),n=availCount(pid);
  return `${poleChips(pid,'setPole')}${n<3?`<p class="note r">Banque presque vide : ${n} mission(s) disponible(s).</p>`:''}
  <div class="row"><button class="btn gold sm" data-a="newT" data-id="${pid}">+ Mission</button><button class="btn ghost sm" data-a="bulk" data-id="${pid}">+ Plusieurs d'un coup</button></div>
  ${live.length?`<div class="sec"><h2>En cours</h2><span class="mute">${live.length}</span></div><div class="list">${live.map(r=>`<div>${runCard(r)}<p class="demo" style="margin-top:4px">${r.team.map(i=>esc(nm(i))).join(', ')}</p></div>`).join('')}</div>`:''}
@@ -449,15 +505,16 @@ function vPoles(){const pid=UI.pole,m=S.users.filter(u=>u.pole===pid&&u.role!=='
  return `${poleChips(pid,'setPole')}
  <section class="hero"><div class="row sp"><p class="hi">${esc(P(pid).n)}</p><span class="lvl">${pos}${pos===1?'er':'e'} sur 4</span></div><div class="bp">${ps.pts}<small>pts</small></div>
  <div class="tiles"><div class="tile"><b>${live.length}</b><span>En cours</span></div><div class="tile"><b>${wait.length}</b><span>À valider</span></div><div class="tile"><b>${live.filter(r=>r.dl&&dLeft(r.dl)<0).length}</b><span>En retard</span></div></div></section>
- <section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${level(u).l.n} · ${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
+ ${top4Html(pid)}<section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${level(u).l.n} · ${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
  <section class="card"><h2>En cours</h2><div>${live.map(r=>line(r,r.status==='recrute'?`équipe ${r.team.length}/${r.places}`:r.status==='refusee'?'preuve refusée':r.dl?rel(r.dl):'')).join('')||'<p class="empty">Aucune mission en cours.</p>'}</div></section>
  ${wait.length?`<section class="card"><h2>À valider</h2><div>${wait.map(r=>line(r,'preuve envoyée')).join('')}</div><button class="btn gold sm" data-a="adm" data-id="valider">Aller valider</button></section>`:''}
  <section class="card"><h2>Terminées</h2><div>${done.map(r=>line(r,'validée le '+new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))).join('')||'<p class="empty">Rien pour le moment.</p>'}</div></section>
  ${ko.length?`<section class="card"><h2>Pénalités récentes</h2><div>${ko.map(r=>line(r,`−${r.pen} pts · ${esc(r.why||'')}`)).join('')}</div></section>`:''}`}
 function vMembres(){const nv=S.users.filter(u=>u.role==='nouveau');
- const row=u=>`<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${u.pole?P(u.pole).c:'var(--gold)'}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${u.pole?`${level(u).l.n} · ${u.earned} pts gagnés`:esc(u.email||'')}</small></div><b>${u.pole?u.points+' pts':''}</b></button>`;
+ const row=u=>`<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${u.pole?P(u.pole).c:'var(--gold)'}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${u.pole?`${level(u).l.n} · ${u.earned} pts gagnés`:u.role==='nouveau'&&u.wish?`Veut : ${u.wish==='adulte'?'animateur / référent':esc(P(u.wish).n)} · ${esc(u.email||'')}`:esc(u.email||'')}</small></div><b>${u.pole?u.points+' pts':''}</b></button>`;
+ const nrow=u=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center">${row(u)}${u.wish&&u.wish!=='adulte'&&POLES.some(p=>p.id===u.wish)?`<button class="btn ok sm" data-a="okWish" data-id="${esc(u.id)}">Valider</button>`:''}</div>`;
  return `<p class="demo">Les jeunes et les référents créent leur compte depuis la page de connexion. Tu les ranges ensuite ici.</p>
- ${nv.length?`<section class="card"><h2>Nouveaux comptes (${nv.length})</h2><p class="demo">Touche un nom pour le mettre dans son pôle.</p><div>${nv.map(row).join('')}</div></section>`:''}
+ ${nv.length?`<section class="card"><h2>Nouveaux comptes (${nv.length})</h2><p class="demo">« Valider » le met dans le pôle qu'il a choisi. Touche le nom pour choisir autre chose.</p><div>${nv.map(nrow).join('')}</div></section>`:''}
  ${POLES.map(p=>{const m=S.users.filter(u=>u.pole===p.id&&u.role!=='nouveau');return `<section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${p.c};width:14px;height:14px"></span>${esc(p.s)}</h2><button class="btn ghost sm" data-a="bonus" data-id="${p.id}">Bonus présence +10</button></div><div>${m.map(row).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>`}).join('')}
  <section class="card"><h2>Admins adultes</h2><div>${S.users.filter(u=>!u.pole&&u.role==='admin').map(row).join('')}</div></section>`}
 
@@ -471,17 +528,33 @@ function vBudget(){const T=S.tx,rec=T.filter(t=>t.kind==='recette').reduce((a,t)
  <div>${L.map(t=>`<button class="tx" data-a="txd" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="am ${t.kind==='recette'?'in':''}">${t.kind==='recette'?'+':'−'}${eur(t.amount)}</span><small>${fmtD(t.date)} · ${esc(t.cat)}${t.pole?' · '+esc(P(t.pole).s):''}${t.imgId||t.pdf?' · justificatif':''}</small></button>`).join('')||'<p class="empty">Aucun mouvement.</p>'}</div></section>
  <p class="demo">Visible uniquement par les admins.</p>`}
 function vAdmin(){if(!isAdmin()){UI.tab='home';return vHome()}const p=pendingCount();
- return `<div class="seg"><button class="${UI.adm==='valider'?'on':''}" data-a="adm" data-id="valider">Valider${p?` (${p})`:''}</button><button class="${UI.adm==='poles'?'on':''}" data-a="adm" data-id="poles">Pôles</button><button class="${UI.adm==='banque'?'on':''}" data-a="adm" data-id="banque">Banque</button><button class="${UI.adm==='membres'?'on':''}" data-a="adm" data-id="membres">Membres</button><button class="${UI.adm==='budget'?'on':''}" data-a="adm" data-id="budget">Budget</button></div>
- ${({valider:vValider,poles:vPoles,banque:vBanque,membres:vMembres,budget:vBudget}[UI.adm]||vValider)()}`}
+ return `<div class="chips">${[['valider',`Valider${p?` (${p})`:''}`],['poles','Pôles'],['banque','Banque'],['membres','Membres'],['bilan','Bilan'],['budget','Budget']].map(([k,l])=>`<button class="chip ${UI.adm===k?'on':''}" data-a="adm" data-id="${k}">${l}</button>`).join('')}</div>
+ ${({valider:vValider,poles:vPoles,banque:vBanque,membres:vMembres,budget:vBudget,bilan:vBilan}[UI.adm]||vValider)()}`}
+function vBilan(){const off=UI.bm||0,d0=new Date();d0.setDate(1);d0.setMonth(d0.getMonth()-off);const mk=monthKey(d0.getTime()),inM=t=>t&&monthKey(t)===mk;
+ const L=S.ledger.filter(l=>inM(l.at)),gains=L.filter(l=>l.n>0),act=new Set(gains.map(l=>l.uid)).size,mis=gains.filter(l=>/^Mission/.test(l.why||''));
+ const evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)),att=S.atts.filter(a=>a.ev&&evs.some(e=>e.id===a.ev)),jeunes=S.users.filter(u=>u.jeune&&u.role!=='nouveau');
+ const pres=att.length&&jeunes.length?Math.round(att.reduce((a,x)=>a+(x.present||[]).length,0)/(att.length*jeunes.length)*100):null;
+ const allPres=att.length?jeunes.filter(u=>att.every(a=>(a.present||[]).includes(u.id))):[],bdone=S.atts.some(a=>a.bonus===mk);
+ const tx=S.tx.filter(t=>t.date&&t.date.startsWith(mk)),rec=tx.filter(t=>t.kind==='recette').reduce((a,t)=>a+t.amount,0),dep=tx.filter(t=>t.kind==='depense').reduce((a,t)=>a+t.amount,0);
+ const tops={};gains.forEach(l=>tops[l.uid]=(tops[l.uid]||0)+(+l.n));const top=Object.entries(tops).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ 
+ const byP=POLES.map(p=>[p.s,mis.filter(l=>l.pole===p.id).length]);const nm2=MOIS(d0.getTime())+' '+d0.getFullYear();
+ return `<div class="chips"><button class="chip ${off===0?'on':''}" data-a="bm" data-id="0">Ce mois</button><button class="chip ${off===1?'on':''}" data-a="bm" data-id="1">Mois dernier</button><button class="chip ${off===2?'on':''}" data-a="bm" data-id="2">Il y a 2 mois</button></div>
+ <section class="hero"><p class="hi">Bilan de ${esc(nm2)}</p><div class="tiles"><div class="tile"><b>${act}</b><span>Jeunes actifs</span></div><div class="tile"><b>${mis.length}</b><span>Missions validées</span></div><div class="tile"><b>${pres==null?'—':pres+'%'}</b><span>Présence</span></div></div></section>
+ <section class="card"><h2>Missions par pôle</h2>${byP.map(([n,v])=>`<div class="row sp"><span>${esc(n)}</span><b>${v}</b></div>`).join('')}<div class="row sp"><span>Points donnés</span><b>+${gains.reduce((a,l)=>a+(+l.n),0)}</b></div><div class="row sp"><span>Pénalités</span><b>${L.filter(l=>l.n<0).reduce((a,l)=>a+(+l.n),0)}</b></div></section>
+ <section class="card"><h2>Les plus actifs</h2>${top.map(([id,n],i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${esc(nm(id))}</span><b>+${n} pts</b></div>`).join('')||'<p class="empty">Personne ce mois-ci.</p>'}</section>
+ <section class="card"><h2>Présence</h2><p class="demo">${att.length} appel(s) fait(s) ce mois-ci, depuis l'Agenda.</p>${att.length?`<p>${allPres.length} jeune(s) présent(s) à tous les appels.</p>${bdone?'<p class="note">Bonus présence déjà donné pour ce mois.</p>':allPres.length?`<button class="btn ok" data-a="presBonus" data-id="${mk}">Donner +10 à ces ${allPres.length} jeune(s)</button>`:''}`:''}</section>
+ <section class="card"><h2>Budget du mois</h2><div class="row sp"><span>Entrées</span><b>${eur(rec)}</b></div><div class="row sp"><span>Dépenses</span><b>${eur(dep)}</b></div></section>
+ <button class="btn ghost full" data-a="copyBilan" data-id="${off}">Copier le bilan (pour les financeurs)</button>`}
 
-function vAgenda(){const up=S.events.filter(e=>dLeft(e.date)>=0).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),jeunes=S.users.filter(u=>u.jeune);
+function vAgenda(){const up=S.events.filter(e=>dLeft(e.date)>=(isAdmin()?-14:0)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),jeunes=S.users.filter(u=>u.jeune);
  return `${isAdmin()?'<button class="btn gold" data-a="newE">+ Ajouter un événement</button>':''}
  <section class="card">${up.map(e=>{const rs=e.rsvp||{},yes=Object.keys(rs).filter(k=>rs[k]),no=Object.keys(rs).filter(k=>rs[k]===false).length,none=jeunes.filter(u=>!(u.id in rs)).length,mine=rs[me.id],d=pd(e.date),n=dLeft(e.date);
   return `<div class="ev"><div class="dt"><b>${d.getDate()}</b><small>${d.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')}</small></div><div>
   <div class="row sp"><h3>${esc(e.title)}</h3>${n<=1?`<span class="st ko">${n?'Demain':"Aujourd'hui"}</span>`:''}</div><p><b>${esc(e.time)}</b> · ${esc(e.place)}</p>${e.desc?`<p class="mute">${esc(e.desc)}</p>`:''}
   <div class="rs"><button class="btn sm ${mine===true?'ok':'ghost'}" data-a="rsvp" data-id="${esc(e.id)}" data-v="1">Je viens</button><button class="btn sm ${mine===false?'red':'ghost'}" data-a="rsvp" data-id="${esc(e.id)}" data-v="0">Je ne viens pas</button></div>
   <p class="demo" style="margin-top:6px"><b style="color:var(--ink)">${yes.length} viennent</b> · ${no} non · ${none} sans réponse${isAdmin()&&yes.length?`<br>${yes.map(k=>esc(nm(k))).join(', ')}`:''}</p>
-  ${isAdmin()?`<button class="btn ghost sm" style="margin-top:8px" data-a="delE" data-id="${esc(e.id)}">Supprimer</button>`:''}</div></div>`}).join('')||'<p class="empty">Aucun événement prévu.</p>'}</section>`}
+  ${isAdmin()?`<div class="row" style="margin-top:8px"><button class="btn sm gold" data-a="appel" data-id="${esc(e.id)}">Faire l'appel${(S.atts.find(a=>a.ev===e.id)||{}).present?` (${S.atts.find(a=>a.ev===e.id).present.length})`:''}</button><button class="btn ghost sm" data-a="delE" data-id="${esc(e.id)}">Supprimer</button></div>`:''}</div></div>`}).join('')||'<p class="empty">Aucun événement prévu.</p>'}</section>`}
 
 function vJournal(){let ps=[...S.posts];if(UI.jf!=='tout')ps=ps.filter(p=>p.kind===UI.jf);const sc=p=>Object.values(p.re||{}).reduce((a,v)=>a+v.length,0);
  ps.sort((a,b)=>UI.jf==='idee'?sc(b)-sc(a)||b.at-a.at:b.at-a.at);
@@ -502,10 +575,11 @@ function vShop(){const myR=S.reqs.filter(r=>r.who===me.id).sort((a,b)=>b.at-a.at
  ${myR.length?`<section class="card"><h2>Mes échanges</h2>${myR.map(r=>{const it=S.shop.find(i=>i.id===r.item);return `<div class="row sp"><span>${esc(it?.n||'')} · −${+r.p||0} pts</span><span class="st ${r.status==='remise'?'done':r.status==='refusee'?'ko':'wait'}">${r.status==='remise'?'Remise':r.status==='refusee'?'Refusée, rendus':'En attente'}</span></div>`}).join('')}</section>`:''}`}
 
 function render(){
- if(!AUTH){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vLogin();return}
+ if(!AUTH&&!OFFLINE){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vLogin();return}
  if(!me){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML='<section class="hero"><h1 style="font-size:30px;color:var(--gold)">Connexion…</h1><p>Si ça dure, actualise la page.</p><button class="btn gold" data-a="reload">Actualiser</button></section><button class="btn ghost full" data-a="logout">Se déconnecter</button>';return}
  if(!isMember()){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vWait();return}
  if(!tabsFor().includes(UI.tab))UI.tab='home';
+ ensureGoals();
  $('#top').hidden=false;$('#top').innerHTML=vTop();
  $('#app').innerHTML=({home:vHome,missions:vMissions,agenda:vAgenda,journal:vJournal,shop:vShop,admin:vAdmin}[UI.tab]||vHome)();
  $('#nav').innerHTML=vNav();hydrate()}
@@ -514,15 +588,16 @@ function sheet(h){const o=$('#ov');o.innerHTML=`<div class="sheet" role="dialog"
 function closeSheet(){const o=$('#ov');o.hidden=true;o.innerHTML='';if(me&&A.tuto.on){A.tuto.on=false;const d=meDoc();if(!d.tuto){d.tuto=true;persist(d)}}}
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 function readImg(file,max=1000,q=.7){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',q))};im.onerror=rej;im.src=r.result};r.onerror=rej;r.readAsDataURL(file)})}
-const poleOpts=s=>POLES.map(p=>`<option value="${p.id}" ${p.id===s?'selected':''}>${esc(p.n)}</option>`).join('');
+const poleOpts=(s,all)=>(all?`<option value="all" ${s==='all'?'selected':''}>Tous les pôles (donnée à tous les jeunes)</option>`:'')+POLES.map(p=>`<option value="${p.id}" ${p.id===s?'selected':''}>${esc(p.n)}</option>`).join('');
 const opts=(o,s)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k===s?'selected':''}>${l}</option>`).join('');
 let PROOF={},POSTIMG=null,INV=null,RECIMG=null,BUSY=false;
-const tplForm=(pid,x={})=>`<label class="f">Pôle<select id="tP">${poleOpts(pid)}</select></label><label class="f">Titre<input id="tT" value="${esc(x.title||'')}" placeholder="Ex. : Faire une réservation"></label>
+const tplForm=(pid,x={})=>`<label class="f">Pôle<select id="tP">${poleOpts(pid,true)}</select></label><label class="f">Titre<input id="tT" value="${esc(x.title||'')}" placeholder="Ex. : Faire une réservation"></label>
  <div class="g2"><label class="f">Points<input id="tN" type="number" min="1" value="${x.pts||10}" inputmode="numeric"></label><label class="f">Nombre de jeunes<input id="tK" type="number" min="1" max="10" value="${x.places||1}"></label></div>
  <div class="g2"><label class="f">Délai<select id="tD">${opts(DELAI,x.delai||'s1')}</select></label><label class="f">Fréquence<select id="tF">${opts(FREQ,x.freq||'libre')}</select></label></div>
  <label class="f">Preuve attendue (facultatif)<input id="tH" value="${esc(x.hint||'')}" placeholder="Ex. : capture du mail"></label>
+ <div class="vc"><h3>Mission à objectif (facultatif)</h3><p class="demo">Ex. : vendre 3 maillots. Le jeune déclare chaque vente, un admin valide, la mission se remplit au fur et à mesure.</p><div class="g2"><label class="f">Objectif (0 = mission normale)<input id="tG" type="number" min="0" value="${+(x.goal||0)}"></label><label class="f">Points par unité en plus<input id="tX" type="number" min="0" value="${+(x.extra||0)}"></label></div><label class="f">Nom de l'unité<input id="tU" value="${esc(x.unit||'maillot')}" placeholder="maillot"></label></div>
  <label class="f">Date (si « Date précise »)<input id="tDt" type="date" value="${esc(x.date||dayOff(10))}"></label><label class="f">Max par jeune et par mois (0 = sans limite)<input id="tC" type="number" min="0" value="${+x.cap||0}"></label>`;
-const readTpl=()=>({pole:val('tP'),title:val('tT'),pts:Math.max(1,+val('tN')||10),places:Math.min(10,Math.max(1,+val('tK')||1)),delai:val('tD')||'s1',freq:val('tF')||'libre',date:val('tDt'),cap:Math.max(0,+val('tC')||0),hint:val('tH')});
+const readTpl=()=>({pole:val('tP'),title:val('tT'),pts:Math.max(1,+val('tN')||10),places:Math.min(10,Math.max(1,+val('tK')||1)),delai:val('tD')||'s1',freq:val('tF')||'libre',date:val('tDt'),cap:Math.max(0,+val('tC')||0),hint:val('tH'),goal:Math.max(0,+val('tG')||0),extra:Math.max(0,+val('tX')||0),unit:val('tU')||'unité'});
 function classify(v){const k=norm(v);if(k){for(const[lk,c]of Object.entries(learned()))if(k===lk||k.includes(lk))return{c,why:'appris de tes corrections'};for(const r of RULES){const hit=r.k.find(x=>k.includes(x));if(hit)return{c:r.c,why:`reconnu : « ${hit} »`}}}return{c:'Autre',why:k?'fournisseur inconnu':'en attente du fournisseur'}}
 function vInv(){const I=INV;return `<h2>Ajouter une facture</h2><label class="f">Photo de la facture (ou PDF)<input type="file" id="invFile" accept="image/*,application/pdf"></label>
  ${isImg(I.img)?`<div class="pv"><img src="${I.img}" alt="Facture"></div>`:''}${I.pdf?`<p class="ai">PDF joint : ${esc(I.pdf)} (seul le nom est gardé)</p>`:''}
@@ -546,16 +621,16 @@ const A={
  bell(){const L=myNotifs().slice(0,30),rem=reminders();sheet(`<h2>Notifications</h2>${remList(rem)}<div>${L.map(n=>`<div class="nt ${n.read?'':'new'}"><b>${n.read?'':'● '}</b>${esc(n.text)}<small>${new Date(n.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></div>`).join('')||'<p class="empty">Rien de nouveau.</p>'}</div>`);
   if(REAL)return;const unread=L.filter(n=>!n.read&&n.to===me.id);unread.forEach(n=>n.read=true);persist(...unread);if(isAdmin()){const ad=L.filter(n=>!n.read&&n.to==='admins');ad.forEach(n=>n.read=true);persist(...ad)}$('#top').innerHTML=vTop()},
  profile(){const lv=me.jeune?level(me):null;sheet(`<h2>${esc(me.name)}</h2><p class="mute">${esc(me.email||'')} · ${me.pole?esc(P(me.pole).n):'Admin'}${me.role==='admin'&&me.pole?' · admin':''}</p>
-  ${lv?`<div class="kv"><span>Solde</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b><span>Niveau</span><b>${lv.l.n}</b></div>`:''}
+  ${lv?`<div class="kv"><span>Solde</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b><span>Niveau</span><b>${lv.l.n}</b></div>${badgeRow(me)}<button class="btn ghost full" data-a="hist">Historique de mes points</button>`:''}
   <button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
  newPw(){sheet(`<h2>Nouveau mot de passe</h2><label class="f">Mot de passe (6 caractères minimum)<input id="nPw" type="password" minlength="6" autocomplete="new-password"></label><button class="btn gold full big" data-a="savePw">Enregistrer</button>`)},
  async savePw(){const p=$('#nPw').value;if(p.length<6)return toast('6 caractères minimum');const {error}=await sb.auth.updateUser({password:p});if(error)return toast(error.message);RECOV=false;closeSheet();toast('Mot de passe changé')},
  async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;S=empty();UI.auth='login';UI.tab='home';render()},
  tpl:tplSheet,run:runSheet,
- async take(id){if(BUSY)return;const t=S.tpl.find(x=>x.id===id);if(!t)return;if(myActive().length>=2)return toast('Maximum 2 missions en cours');BUSY=true;
+ async take(id){if(BUSY)return;const t=S.tpl.find(x=>x.id===id);if(!t)return;if(!t.goal&&myLimit()>=2)return toast('Maximum 2 missions en cours');BUSY=true;
   try{let st=tState(t,me);if(st.s==='recrute'){const r=await fresh(st.run.id)||st.run;if(r.status!=='recrute'||r.team.includes(me.id)){closeSheet();render();return toast("L'équipe a changé, regarde à nouveau")}
     r.team.push(me.id);if(r.team.length>=r.places){r.status='encours';r.dl=deadline(t);r.team.forEach(i=>notify(i,`Équipe complète pour « ${r.title} » : à rendre le ${fmtD(r.dl)}.`))}await persist(r);closeSheet();render();return toast(r.status==='encours'?"Équipe complète, c'est parti !":"Tu as rejoint l'équipe")}
-   if(st.s!=='dispo')return;const solo=t.places<=1;add('run',{tid:t.id,pole:t.pole,title:t.title,pts:finalPts(t),places:t.places,team:[me.id],status:solo?'encours':'recrute',at:now(),dl:solo?deadline(t):null,refusals:0});
+   if(st.s!=='dispo')return;if(t.goal){add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]});closeSheet();render();return toast('Mission ajoutée à « Mes missions »')}const solo=t.places<=1;add('run',{tid:t.id,pole:t.pole,title:t.title,pts:finalPts(t),places:t.places,team:[me.id],status:solo?'encours':'recrute',at:now(),dl:solo?deadline(t):null,refusals:0});
    closeSheet();render();toast(solo?'Mission prise : elle est dans « Mes missions »':"Équipe lancée : on attend les autres")}finally{BUSY=false}},
  proof(id){PROOF={id};const r=S.runs.find(x=>x.id===id),tt=tplOf(r)||{title:r.title};sheet(`<h2>Envoyer ma preuve</h2><p><b>${esc(r.title)}</b></p><p class="ai">Preuve attendue : ${esc(hintOf(tt))}</p>
   <label class="f">Photo ou capture d'écran<input type="file" id="proofImg" accept="image/*"></label><div id="proofPrev"></div>
@@ -593,7 +668,7 @@ const A={
  saveBulk(){const pid=val('bP'),lines=val('bL').split('\n').map(l=>l.trim()).filter(Boolean);if(!lines.length)return toast('Écris au moins une mission');
   lines.forEach(l=>{const[t,n]=l.split(';');if(t.trim())add('tpl',{pole:pid,title:t.trim(),pts:Math.max(1,parseInt(n)||10),freq:val('bF'),delai:val('bD'),places:1,cap:0})});closeSheet();UI.pole=pid;render();toast(`${lines.length} mission(s) ajoutée(s)`)},
  editU(id){const u=user(id);sheet(`<h2>${esc(u.name)}</h2><p class="mute">${esc(u.email||'')}${u.pole?` · ${u.points} pts`:''}</p>
-  <label class="f">Pôle<select id="eP"><option value="">Aucun pôle (adulte)</option>${poleOpts(u.pole)}</select></label>
+  <label class="f">Pôle<select id="eP"><option value="">Aucun pôle (adulte)</option>${poleOpts(u.pole||(u.role==='nouveau'&&u.wish!=='adulte'?u.wish:''))}</select></label>
   <label class="f">Rôle<select id="eR"><option value="jeune" ${u.role==='jeune'?'selected':''}>Jeune</option><option value="admin" ${u.role==='admin'?'selected':''}>Admin (valide les missions, voit le budget)</option>${u.role==='nouveau'?'<option value="nouveau" selected>Nouveau (pas encore d\'accès)</option>':''}</select></label>
   <button class="btn gold full big" data-a="saveEU" data-id="${esc(id)}">Enregistrer</button>
   ${u.pole&&u.role!=='nouveau'?`<button class="btn ghost full" data-a="viewAs" data-id="${esc(id)}">Voir l'appli comme ${esc(u.name)}</button>
@@ -604,6 +679,23 @@ const A={
  async delU(id){if(A.delU.armed!==id){A.delU.armed=id;return toast('Appuie encore une fois pour confirmer')}A.delU.armed=null;const {error}=await sb.from('profiles').update({role:'retire'}).eq('id',id);if(error)return toast(error.message);closeSheet();await refresh()},
  viewAs(id){if(!isAdmin())return;REAL={as:id,me};me=user(id);closeSheet();UI.tab='home';render();scrollTo(0,0)},
  exitAs(){if(!REAL)return;me=REAL.me;REAL=null;UI.tab='admin';UI.adm='membres';render()},
+ okWish(id){const u=user(id);if(!u||!u.wish)return;sb.from('profiles').update({pole:u.wish,role:'jeune'}).eq('id',id).then(async({error})=>{if(error)return toast(error.message);await refresh();toast(`${u.name} est dans le pôle ${P(u.wish).s}`)})},
+ hist(){const h=history(me.id);sheet(`<h2>Mes points</h2><div class="kv"><span>Solde</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b></div><div>${h.map(x=>`<div class="nt"><b style="color:${x.n<0?'var(--red)':'var(--ok)'}">${x.n>0?'+':''}${x.n} pts</b> · ${esc(x.why)}<small>${x.at?new Date(x.at).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):''}</small></div>`).join('')||'<p class="empty">Pas encore de points. Prends ta première mission !</p>'}</div>`)},
+ openChest(){const c=chestInfo(me.id);if(c.avail<=0)return;const d=meDoc(),k=c.opened+1,v=chestVal(me.id,k);d.chests=k;d.chestAt=(d.chestAt||[]).concat(now());persist(d);computePoints();
+  sheet(`<div class="tuto celebr"><span class="gift big">🎁</span><h2 style="padding:0">Coffre ouvert !</h2><div class="pts" style="font-size:64px;color:var(--gold2)">+${v} pts</div><p>Ils sont ajoutés à ton solde et au total de ton pôle.</p><button class="btn gold full big" data-a="close">Trop bien</button></div>`);confetti();render()},
+ bm(id){UI.bm=+id;render()},
+ appel(id){const e=S.events.find(x=>x.id===id),a=S.atts.find(x=>x.ev===id)||{present:Object.keys(e.rsvp||{}).filter(k=>e.rsvp[k])};
+  sheet(`<h2>Appel · ${esc(e.title)}</h2><p class="demo">Coche les jeunes présents.</p>${POLES.map(p=>{const m=S.users.filter(u=>u.pole===p.id&&u.role!=='nouveau');return m.length?`<h3>${esc(p.s)}</h3>${m.map(u=>`<label class="chk"><input type="checkbox" class="apl" value="${esc(u.id)}" ${(a.present||[]).includes(u.id)?'checked':''}> ${esc(u.name)}</label>`).join('')}`:''}).join('')}<button class="btn gold full big" data-a="saveAppel" data-id="${esc(id)}">Enregistrer l'appel</button>`)},
+ saveAppel(id){const present=[...document.querySelectorAll('.apl:checked')].map(x=>x.value);let a=S.atts.find(x=>x.ev===id);if(a){a.present=present;a.at=now();persist(a)}else add('att',{id:'att_'+id,ev:id,present,at:now()});closeSheet();render();toast(`${present.length} présent(s) enregistré(s)`)},
+ presBonus(mk){if(S.atts.some(a=>a.bonus===mk))return;const evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)),att=S.atts.filter(a=>a.ev&&evs.some(e=>e.id===a.ev));const js=S.users.filter(u=>u.jeune&&u.role!=='nouveau'&&att.length&&att.every(a=>(a.present||[]).includes(u.id)));
+  js.forEach(u=>{gain(u,10,'Présent tous les samedis du mois');notify(u.id,'+10 pts : présent à tous les samedis du mois 🧱')});add('att',{id:'attbonus_'+mk,bonus:mk,at:now()});render();toast(`+10 pour ${js.length} jeune(s)`)},
+ copyBilan(off){UI.bm=+off;const el=document.createElement('div');el.innerHTML=vBilan();const txt=[...el.querySelectorAll('.hi,h2,.tile,.row,p')].map(x=>x.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');navigator.clipboard.writeText('Bilan HLT\n'+txt).then(()=>toast('Bilan copié : colle-le dans un mail ou un doc'),()=>toast('Copie impossible'))},
+ sale(id){PROOF={id,sale:true};const r=S.runs.find(x=>x.id===id);sheet(`<h2>Déclarer une vente</h2><p><b>${esc(r.title)}</b> · ${goalDone(r)}/${r.goal}</p><p class="ai">Preuve : à qui tu as vendu (prénom), la taille, et une photo du paiement ou de la personne avec le maillot si possible.</p>
+  <label class="f">Photo (facultatif)<input type="file" id="proofImg" accept="image/*"></label><div id="proofPrev"></div><label class="f">Détails<textarea id="pText" rows="3" maxlength="300" placeholder="Ex. : vendu à Karim, taille M, payé en espèces"></textarea></label><button class="btn gold full big" data-a="sendSale" data-id="${esc(id)}">Envoyer</button>`)},
+ async sendSale(id,_,b){const r=S.runs.find(x=>x.id===id),text=val('pText');if(!text&&!PROOF.img)return toast('Écris à qui tu as vendu');b.disabled=true;let imgId=null;if(PROOF.img)imgId=await putImg(PROOF.img);
+  const f=await fresh(id)||r;f.sales=f.sales||[];f.sales.push({id:uid(),at:now(),status:'attente',proof:{imgId,text}});await persist(f);notify('admins',`Vente déclarée par ${me.name} : « ${f.title} »`);closeSheet();render();toast('Vente envoyée pour validation')},
+ async saleOk(id,v){const r=await fresh(id)||S.runs.find(x=>x.id===id),x=(r.sales||[]).find(y=>y.id===v);if(!x)return;saleApply(r,x,me.id);await persist(r);render();toast('Vente validée')},
+ async saleKo(id,v){const r=await fresh(id)||S.runs.find(x=>x.id===id),x=(r.sales||[]).find(y=>y.id===v);if(!x)return;x.status='ko';await persist(r);notify(r.team[0],`Vente refusée pour « ${r.title} ». Renvoie avec plus de détails.`);render()},
  preset(id,k){const u=user(id),p=PRESETS[+k];if(!u||!p)return;gain(u,p[0],p[1]);notify(id,`${p[0]>0?'+':''}${p[0]} pts : ${p[1]}`);closeSheet();render();toast(`${p[0]>0?'+':''}${p[0]} pts pour ${u.name}`)},
  adjust(id,sg){const u=user(id),n=Math.abs(parseInt(val('adjN'),10)||0)*(sg==='-1'?-1:1),w=val('adjW');if(!n)return toast('Écris un nombre de points');if(!w)return toast('Écris une raison');gain(u,n,'Ajustement : '+w);notify(id,`${n>0?'+':''}${n} pts : ${w}`);closeSheet();render();toast(`${n>0?'+':''}${n} pts pour ${u.name}`)},
  bonus(pid){if(A.bonus.armed!==pid){A.bonus.armed=pid;return toast('Appuie encore une fois pour donner +10 à tout le pôle')}A.bonus.armed=null;const m=S.users.filter(u=>u.pole===pid&&u.role!=='nouveau');m.forEach(u=>{gain(u,10,'Bonus présence');notify(u.id,'Bonus présence : +10 pts')});render();toast(`+10 pts pour les ${m.length} jeunes ${P(pid).s}`)},
@@ -647,11 +739,11 @@ const A={
  copy(){const T=S.tx,rec=T.filter(t=>t.kind==='recette').reduce((a,t)=>a+t.amount,0),dep=T.filter(t=>t.kind==='depense').reduce((a,t)=>a+t.amount,0);const txt=[`Récap budget HLT — ${new Date().toLocaleDateString('fr-FR')}`,`Entrées : ${eur(rec)}`,`Dépenses : ${eur(dep)}`,`Reste : ${eur(rec-dep)}`,'',...cats().map(c=>`${c.n} : ${eur(T.filter(t=>t.kind==='depense'&&t.cat===c.n).reduce((a,t)=>a+t.amount,0))} / ${eur(c.lim)}`)].join('\n');navigator.clipboard.writeText(txt).then(()=>toast('Récap copié'),()=>toast('Copie impossible sur cet appareil'))}
 };
 
-document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();if(REAL&&!SAFE.includes(b.dataset.a))return toast('Mode lecture : reviens sur ton compte pour agir');f(b.dataset.id,b.dataset.v,b)}});
+document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();if(REAL&&!SAFE.includes(b.dataset.a))return toast('Mode lecture : reviens sur ton compte pour agir');if(OFFLINE&&!SAFE.includes(b.dataset.a)&&b.dataset.a!=='logout')return toast('Hors connexion : réessaie quand tu as du réseau');f(b.dataset.id,b.dataset.v,b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeSheet();if(e.key==='Enter'&&e.target.id&&e.target.id.startsWith('cm-')){e.preventDefault();A.comment(e.target.id.slice(3))}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='authF')return;e.preventDefault();const em=val('aE').toLowerCase(),pw=$('#aP')?$('#aP').value:'',err=$('#aErr'),btn=e.target.querySelector('[type=submit]');err.textContent='';btn.disabled=true;
  try{if(UI.auth==='reset'){const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});if(error)throw error;err.style.color='var(--ok)';err.textContent='Si ce mail existe, un lien vient de partir. Regarde aussi les spams.';return}
-  if(UI.auth==='signup'){const name=val('aN');if(!name)throw new Error('Écris ton prénom');const {data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{name}}});if(error)throw error;
+  if(UI.auth==='signup'){const name=val('aN');if(!name)throw new Error('Écris ton prénom');const {data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{name,wish:val('aW')}}});if(error)throw error;
    if(!data.session){err.style.color='var(--ok)';err.textContent='Compte créé ! Confirme ton adresse avec le mail reçu, puis connecte-toi.';UI.auth='login';return}AUTH=data.session.user;UI.auth='login';await start();return}
   const {data,error}=await sb.auth.signInWithPassword({email:em,password:pw});if(error)throw new Error(/invalid/i.test(error.message)?'Mail ou mot de passe incorrect.':error.message);AUTH=data.user;await start()}
  catch(x){err.style.color='';err.textContent=x.message||'Erreur'}finally{btn.disabled=false}});
@@ -668,13 +760,20 @@ document.addEventListener('change',async e=>{const t=e.target;
  }catch(err){toast('Image illisible, essaie une autre photo')}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&STARTED)refresh()});
 
+function useCache(){try{const c=JSON.parse(localStorage.getItem('hlt_cache')||'null');if(!c||!c.S)return false;S=Object.assign(empty(),c.S);computePoints();me=S.users.find(u=>u.id===(AUTH?AUTH.id:c.uid))||null;if(!me)return false;OFFLINE=c.at;render();return true}catch(e){return false}}
 async function start(){if(STARTED)return;STARTED=true;$('#app').innerHTML='<p class="empty">Chargement…</p>';
- try{await loadAll()}catch(e){STARTED=false;$('#app').innerHTML=`<section class="card"><h2>Connexion impossible</h2><p>${esc(e.message||e)}</p><button class="btn gold" data-a="reload">Réessayer</button><button class="btn ghost" data-a="logout">Se déconnecter</button></section>`;return}
+ try{await loadAll()}catch(e){if(useCache())return;STARTED=false;$('#app').innerHTML=`<section class="card"><h2>Connexion impossible</h2><p>${esc(e.message||e)}</p><button class="btn gold" data-a="reload">Réessayer</button><button class="btn ghost" data-a="logout">Se déconnecter</button></section>`;return}
  if(me)UI.pole=me.pole||'com';
  try{sb.channel('hlt-live').on('postgres_changes',{event:'*',schema:'public',table:'docs'},onChange).on('postgres_changes',{event:'*',schema:'public',table:'profiles'},onChange).subscribe()}catch(e){}
  autoRun();setInterval(()=>{autoRun()},5*60000);render();
- if(RECOV)A.newPw();else if(me&&isMember()&&!meDoc().tuto)A.tuto(0)}
+ if(RECOV)A.newPw();else if(me&&isMember()&&!meDoc().tuto)A.tuto(0);else celebrate()}
+function celebrate(){if(!me||!me.jeune||REAL)return;const d=meDoc();const g=S.ledger.filter(l=>l.uid===me.id&&l.n>0&&l.at>(d.seen||0));if(d.seen&&g.length){const t=g.reduce((a,l)=>a+(+l.n),0);
+ sheet(`<div class="tuto celebr"><span class="n">+${t}</span><h2 style="padding:0">Bien joué ${esc(me.name)} !</h2><div style="text-align:left;width:100%">${g.slice(0,6).map(l=>`<p class="demo">+${l.n} pts · ${esc(l.why||'')}</p>`).join('')}</div><button class="btn gold full big" data-a="close">Continuer</button></div>`);confetti()}
+ d.seen=now();persist(d)}
+function confetti(){const c=['#d9a73a','#e0468f','#4cc3d6','#4058d6','#fff'],w=document.createElement('div');w.className='conf';for(let i=0;i<60;i++){const p=document.createElement('i');p.style.left=Math.random()*100+'%';p.style.background=c[i%c.length];p.style.animationDelay=(Math.random()*.6)+'s';p.style.transform=`rotate(${Math.random()*360}deg)`;w.appendChild(p)}document.body.appendChild(w);setTimeout(()=>w.remove(),3200)}
 (async()=>{
+ try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')}catch(e){}
+ if(!window.supabase&&useCache())return;
  if(!window.supabase||CFG.url.startsWith('__')){$('#app').innerHTML='<section class="card"><h2>Appli pas encore configurée</h2><p>Il manque l\'adresse et la clé Supabase dans le fichier.</p></section>';return}
  sb=window.supabase.createClient(CFG.url,CFG.key);
  sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){RECOV=true;if(STARTED)A.newPw()}if(ev==='SIGNED_OUT'){AUTH=null;me=null;STARTED=false;render()}});
