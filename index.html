@@ -236,16 +236,18 @@ const fmtD=s=>pd(s).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',mo
 const rel=s=>{const n=dLeft(s);return n<0?`en retard de ${-n} j`:n===0?"aujourd'hui":n===1?'demain':`dans ${n} j`};
 const eur=n=>Number(n||0).toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
 const hrs=ms=>Math.max(0,Math.round(ms/3600000));
-const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+const gnorm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 const isImg=u=>typeof u==='string'&&/^data:image\/(png|jpe?g|webp|gif);/.test(u);
 const okUrl=u=>/^https:\/\//i.test(String(u||''));
 const monthKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
 const weekKey=t=>{const d=new Date(t);d.setDate(d.getDate()-((d.getDay()+6)%7));return ymd(d)};
 const nextMonday=()=>{const d=new Date();d.setDate(d.getDate()+(((8-d.getDay())%7)||7));return ymd(d)};
+const satOf=t=>{const d=new Date(t);d.setDate(d.getDate()+((6-d.getDay()+7)%7));return ymd(d)};
+const endMonth=()=>{const d=new Date();d.setMonth(d.getMonth()+1,0);return ymd(d)};
 const nextMonth=()=>{const d=new Date();d.setMonth(d.getMonth()+1,1);return ymd(d)};
 
 const POLES=[{id:'com',n:'Communication',s:'Com',c:'#e0468f'},{id:'orga',n:'Organisation / Culture',s:'Orga',c:'#4cc3d6'},{id:'pro',n:'Projet / Budget',s:'Projet',c:'#d9a73a'},{id:'par',n:'Partenariat & événements',s:'Partenariat',c:'#4058d6'}];
-const FREQ={libre:'Toujours dispo',hebdo:'Chaque semaine',mensuel:'Chaque mois',unique:'Une seule fois'};
+const FREQ={libre:'Toujours dispo',hebdo:'Chaque semaine (avant samedi)',mensuel:'Chaque mois',unique:'Une seule fois'};
 const DELAI={urgent:'Urgent',s1:'1 semaine',s2:'2 semaines',m1:'1 mois',date:'Date précise'};
 const LEVELS=[{n:'Rookie',m:0},{n:'Confirmé',m:60},{n:'Pro',m:150},{n:'Légende',m:300}];
 const ISTAT={proposee:'Proposée',discussion:'En discussion',validee:'Validée',encours:'En cours',realisee:'Réalisée'};
@@ -264,9 +266,9 @@ function defaults(){const T=[];const t=(pole,title,pts,freq,delai,x={})=>T.push(
  const shop=[['Choisir la musique du minibus',30,null,0],['Goûter offert',50,null,3],["Choisir l'activité du samedi",100,null,0],['Place prioritaire pour une sortie',150,null,0],['Maillot HLT',300,3,25],['Place pour une sortie spéciale',400,2,30]].map(([n,p,stock,cost])=>({id:'shop_'+uid(),k:'shop',n,p,stock,cost}));
  return [...T,...shop,{id:'cats',k:'cats',list:DEFCATS},{id:'learned',k:'learned',map:{}}]}
 
-const COLL={att:'atts',rsvp:'rsvps',tpl:'tpl',run:'runs',prop:'props',help:'helps',notif:'notifs',event:'events',post:'posts',shop:'shop',req:'reqs',tx:'tx',ledger:'ledger'};
-const empty=()=>({atts:[],rsvps:[],users:[],tpl:[],runs:[],props:[],helps:[],notifs:[],events:[],posts:[],shop:[],reqs:[],tx:[],ledger:[],me:{},cats:null,learned:null,poles:POLES.map(p=>({id:p.id,pts:0}))});
-let S=empty(),me=null,AUTH=null,sb=null,RECOV=false,STARTED=false,REAL=null,OFFLINE=null;
+const COLL={game:'games',gact:'gacts',att:'atts',rsvp:'rsvps',tpl:'tpl',run:'runs',prop:'props',help:'helps',notif:'notifs',event:'events',post:'posts',shop:'shop',req:'reqs',tx:'tx',ledger:'ledger'};
+const empty=()=>({games:[],gacts:[],atts:[],rsvps:[],users:[],tpl:[],runs:[],props:[],helps:[],notifs:[],events:[],posts:[],shop:[],reqs:[],tx:[],ledger:[],me:{},cats:null,learned:null,poles:POLES.map(p=>({id:p.id,pts:0}))});
+let S=empty(),me=null,LOADED=false,AUTH=null,sb=null,RECOV=false,STARTED=false,REAL=null,OFFLINE=null;
 const SAFE=['close','tab','goAdm','findM','mv','mf','setPole','adm','jf','bf','bk','tpl','run','openC','bell','exitAs','tuto','reload'];
 const IMG={};
 
@@ -277,7 +279,7 @@ const missionsDone=id=>S.ledger.filter(l=>l.uid===id&&l.n>0&&String(l.why||'').s
 const SNAME=['Hiver','Printemps','Été','Automne'];
 const seasonKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(Math.floor(d.getMonth()/3)+1)};
 const seasonName=k=>{const[y,q]=k.split('-');return SNAME[+q-1]+' '+y};
-const PALIERS=[{p:100,r:'1 coffre surprise'},{p:250,r:'1 coffre surprise'},{p:400,r:'Badge 🥇 Champion de la saison'}];
+const PALIERS=[{p:100,r:'1 coffre surprise'},{p:250,r:'1 coffre surprise'}];
 function seasonLedger(id,k){return S.ledger.filter(l=>l.uid===id&&seasonKey(l.at)===k).reduce((a,l)=>a+(+l.n||0),0)}
 function passChests(id){const ks=[...new Set(S.ledger.filter(l=>l.uid===id).map(l=>seasonKey(l.at)))];return ks.reduce((a,k)=>{const v=seasonLedger(id,k);return a+(v>=100?1:0)+(v>=250?1:0)},0)}
 function chestInfo(id){const earned=Math.floor(missionsDone(id)/5)+passChests(id),d=S.me[id]||{},opened=Math.min(+d.chests||0,earned);return{earned,opened,avail:earned-opened,next:5-(missionsDone(id)%5)}}
@@ -292,8 +294,8 @@ async function loadAll(){const {data:pr,error:e1}=await sb.from('profiles').sele
  let rows=[],from=0;for(;;){const {data,error}=await sb.from('docs').select('id,kind,data').neq('kind','img').range(from,from+999);if(error)throw error;rows=rows.concat(data||[]);if(!data||data.length<1000)break;from+=1000}
  const N=empty();for(const r of rows){const d=Object.assign({},r.data,{id:r.id,k:r.kind});if(COLL[r.kind])N[COLL[r.kind]].push(d);else if(r.kind==='me')N.me[d.uid]=d;else if(r.kind==='cats')N.cats=d;else if(r.kind==='learned')N.learned=d}
  N.users=(pr||[]).filter(u=>u.role!=='retire').map(u=>({...u,pole:u.pole||'',jeune:!!u.pole}));
- for(const e of N.events){e.rsvp={};for(const r of N.rsvps)if(r.ev===e.id)e.rsvp[r.uid]=r.v}
- S=N;computePoints();OFFLINE=null;try{localStorage.setItem('hlt_cache',JSON.stringify({at:Date.now(),uid:AUTH&&AUTH.id,S:N}))}catch(e){}me=AUTH?S.users.find(u=>u.id===AUTH.id)||null:null;if(REAL){const t=S.users.find(u=>u.id===REAL.as);if(t&&me){REAL.me=me;me=t}else REAL=null}}
+ for(const e of N.events){e.rsvp={};e.here={};for(const r of N.rsvps)if(r.ev===e.id){e.rsvp[r.uid]=r.v;if(r.here)e.here[r.uid]=r.here}}
+ S=N;LOADED=true;computePoints();OFFLINE=null;try{localStorage.setItem('hlt_cache',JSON.stringify({at:Date.now(),uid:AUTH&&AUTH.id,S:N}))}catch(e){}me=AUTH?S.users.find(u=>u.id===AUTH.id)||null:null;if(REAL){const t=S.users.find(u=>u.id===REAL.as);if(t&&me){REAL.me=me;me=t}else REAL=null}}
 async function persist(...os){for(const o of os){if(!o)continue;const {error}=await sb.from('docs').upsert({id:o.id,kind:o.k,data:o,updated_at:new Date().toISOString()});if(error){toast('Pas enregistré : '+error.message);refresh();return false}}return true}
 function add(kind,o){o.k=kind;o.id=o.id||kind+'_'+uid();if(COLL[kind])S[COLL[kind]].push(o);persist(o);return o}
 function removeDoc(o){if(COLL[o.k])S[COLL[o.k]]=S[COLL[o.k]].filter(x=>x.id!==o.id);sb.from('docs').delete().eq('id',o.id).then(({error})=>{if(error)toast('Pas supprimé : '+error.message)})}
@@ -302,13 +304,15 @@ const imgTag=(id,alt='')=>id?`<img data-img="${esc(id)}" alt="${esc(alt)}">`:'';
 async function hydrate(){const els=[...document.querySelectorAll('img[data-img]:not([src])')];const need=[...new Set(els.map(e=>e.dataset.img).filter(i=>!IMG[i]))];
  if(need.length){const {data}=await sb.from('docs').select('id,data').in('id',need);(data||[]).forEach(r=>{if(r.data&&isImg(r.data.src))IMG[r.id]=r.data.src})}
  els.forEach(e=>{const s=IMG[e.dataset.img];if(s)e.src=s})}
-let rt=null;function onChange(p){const k=p&&p.new&&p.new.kind;if(k==='img')return;clearTimeout(rt);rt=setTimeout(refresh,800)}
+let rt=null,grt=null;function onChange(p){const k=p&&p.new&&p.new.kind;if(k==='img')return;
+ const ok=(p&&p.old&&p.old.id||'');if(k==='game'||k==='gact'||/^g(a|ame)_/.test(ok)){if(p.new&&p.new.id){const d=Object.assign({},p.new.data,{id:p.new.id,k});const c=S[COLL[k]],i=c.findIndex(x=>x.id===d.id);if(i>=0)c[i]=d;else c.push(d)}clearTimeout(grt);grt=setTimeout(()=>{if(UI.tab==='games'||k==='game')render()},150);return}clearTimeout(rt);rt=setTimeout(refresh,800)}
 async function refresh(){if(!AUTH)return;try{await loadAll();render()}catch(e){}}
 
 const user=id=>S.users.find(u=>u.id===id);
 const nm=id=>user(id)?.name||'?';
 const P=id=>id==='all'?{id:'all',n:'Tous les pôles',s:'Tous',c:'#d9a73a'}:POLES.find(p=>p.id===id)||{n:'—',s:'—',c:'#888'};
 const isAdmin=()=>me&&me.role==='admin';
+const canAg=()=>me&&(me.role==='admin'||(me.jeune&&me.pole==='orga'));
 const isMember=()=>me&&(me.role==='admin'||me.role==='jeune');
 const tplOf=r=>S.tpl.find(t=>t.id===r.tid);
 const cats=()=>(S.cats&&S.cats.list)||DEFCATS;
@@ -319,15 +323,16 @@ function history(id){const out=S.ledger.filter(l=>l.uid===id).map(l=>({n:+l.n,wh
  return out.sort((a,b)=>b.at-a.at)}
 function top4(pid){const m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);const t={};S.ledger.forEach(l=>{if(l.at>=m0.getTime()&&l.n>0&&user(l.uid)?.pole===pid)t[l.uid]=(t[l.uid]||0)+(+l.n)});
  return Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,n])=>({u:user(id),n})).filter(x=>x.u)}
-function badges(u){const L=S.ledger.filter(l=>l.uid===u.id),m=missionsDone(u.id),pen=L.some(l=>l.n<0&&/Pénalité|Retiré/.test(l.why||'')),tk=L.filter(l=>l.n>0&&/tiktok/i.test(l.why||'')).length,pr=L.filter(l=>l.n>0&&/présence|Présent/i.test(l.why||'')).length,tm=S.runs.filter(r=>r.status==='validee'&&r.places>1&&r.team.includes(u.id)).length;
+function badges(u){const L=S.ledger.filter(l=>l.uid===u.id),m=missionsDone(u.id),pen=L.some(l=>l.n<0&&/Pénalité|Retiré/.test(l.why||'')),tk=L.filter(l=>l.n>0&&/tiktok/i.test(l.why||'')).length,pr=L.filter(l=>l.n>0&&/présence|Présent/i.test(l.why||'')).length,tm=S.runs.filter(r=>r.status==='validee'&&((r.proof&&r.proof.credits)||[]).length>1&&r.proof.credits.some(c=>c.uid===u.id)).length;
  const bk=L.filter(l=>l.n>0&&/trésorerie|vente|financement/i.test(l.why||'')).length,ng=L.filter(l=>l.n>0&&/partenaire/i.test(l.why||'')).length,ev=L.filter(l=>l.n>0&&/événement|journée spéciale|sortie/i.test(l.why||'')).length;
- return [[m>=1,"🚀 C'est parti"],[m>=10,'👑 Le/La Boss'],[m>=25,'🔥 El Jefe'],[m>=5&&!pen,'⏱️ Toujours carré'],[tk>=5,'🎬 Roi/Reine du TikTok'],[pr>=3,'🧱 Le/La Pilier'],[tm>=3,'🤝 Collègue en or'],[bk>=3,'💸 Le/La Banquier'],[ng>=3,'📞 Le/La Négociateur'],[ev>=3,"🎉 L'Organisateur"],[u.earned>=300,'🏆 Légende du quartier'],[[...new Set(L.map(l=>seasonKey(l.at)))].some(k=>seasonLedger(u.id,k)>=400),'🥇 Champion de la saison']].filter(b=>b[0]).map(b=>b[1])}
+ return [[m>=1,"🚀 C'est parti"],[m>=10,'👑 Le/La Boss'],[m>=25,'🔥 El Jefe'],[m>=5&&!pen,'⏱️ Toujours carré'],[tk>=5,'🎬 Roi/Reine du TikTok'],[pr>=3,'🧱 Le/La Pilier'],[tm>=3,'🤝 Collègue en or'],[bk>=3,'💸 Le/La Banquier'],[ng>=3,'📞 Le/La Négociateur'],[ev>=3,"🎉 L'Organisateur"],[u.earned>=300,'🏆 Légende du quartier']].filter(b=>b[0]).map(b=>b[1])}
 const badgeRow=u=>{const b=badges(u);return b.length?`<div class="mates">${b.map(x=>`<span class="mate bdg">${esc(x)}</span>`).join('')}</div>`:''};
 const top4Html=pid=>{const t=top4(pid);return `<section class="card"><h2>Top 4 du mois</h2>${t.length?t.map((x,i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${esc(x.u.name)}</span><b>+${x.n} pts</b></div>`).join(''):'<p class="empty">Personne encore ce mois-ci. Lance-toi !</p>'}</section>`};
 const meDoc=()=>S.me[me.id]||(S.me[me.id]={id:'me_'+me.id,k:'me',uid:me.id,tuto:false,abandons:{}});
 const level=u=>{let l=LEVELS[0],nx=LEVELS[1];for(let i=0;i<LEVELS.length;i++){if(u.earned>=LEVELS[i].m){l=LEVELS[i];nx=LEVELS[i+1]||null}}return{l,nx}};
 const ACTIVE=['recrute','encours','attente','refusee'];
-const myActive=()=>S.runs.filter(r=>(r.team||[]).includes(me.id)&&ACTIVE.includes(r.status));
+const virtGoals=()=>!me||!me.jeune?[]:S.tpl.filter(t=>t.goal&&t.pole==='all'&&!S.runs.some(r=>r.tid===t.id&&(r.team||[]).includes(me.id))).map(t=>({id:'v_'+t.id,tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[],virt:1}));
+const myActive=()=>S.runs.filter(r=>(r.team||[]).includes(me.id)&&ACTIVE.includes(r.status)).concat(virtGoals());
 const myLimit=()=>myActive().filter(r=>!r.goal).length;
 const salesWait=()=>S.runs.flatMap(r=>(r.sales||[]).filter(x=>x.status==='attente').map(x=>({r,x})));
 const goalDone=r=>(r.sales||[]).filter(x=>x.status==='ok').length;
@@ -336,16 +341,18 @@ function hintOf(t){if(t.hint)return t.hint;const x=norm(t.title);
  if(x.includes('contact')||x.includes('partenaire')||x.includes('mail'))return 'Une capture du mail ou du message envoyé';if(x.includes('reserv'))return 'Une capture de la confirmation de réservation';
  if(x.includes('photo'))return "Le lien de l'album ou 2-3 photos";if(/planning|fiche|tableau|concept|programme|tresorerie|proposer/.test(x))return 'Une photo ou capture du document, ou le lien Google Docs';
  return "Une photo, une capture d'écran ou un petit texte"}
-const finalPts=t=>Math.round(t.pts*(t.delai==='urgent'?1.5:1));
-function deadline(t){if(t.delai==='urgent'){const d=new Date();d.setDate(d.getDate()+((7-d.getDay())%7));return ymd(d)}if(t.delai==='date'&&t.date)return t.date;return dayOff({s1:7,s2:14,m1:30}[t.delai]||7)}
-const delaiTxt=t=>t.delai==='urgent'?`Urgent · avant ${fmtD(deadline(t))}`:t.delai==='date'&&t.date?`Avant le ${fmtD(t.date)}`:`${DELAI[t.delai]||'1 semaine'} pour la faire`;
+const rolesPts=t=>(t.roles||[]).reduce((a,x)=>a+(+x.p||0),0);
+const finalPts=t=>Math.round((t.roles&&t.roles.length?rolesPts(t):t.pts)*(t.delai==='urgent'?1.5:1));
+const rolesTxt=t=>(t.roles||[]).map(x=>`${x.n} = ${x.p}`).join('\n');
+function deadline(t){if(t.delai==='urgent'){const d=new Date();d.setDate(d.getDate()+((7-d.getDay())%7));return ymd(d)}if(t.delai==='date'&&t.date)return t.date;if(t.freq==='hebdo')return satOf(now());if(t.freq==='mensuel')return endMonth();return dayOff({s1:7,s2:14,m1:30}[t.delai]||7)}
+const delaiTxt=t=>t.delai==='urgent'?`Urgent · avant ${fmtD(deadline(t))}`:t.delai==='date'&&t.date?`Avant le ${fmtD(t.date)}`:t.freq==='hebdo'?`Avant samedi (${fmtD(deadline(t))})`:t.freq==='mensuel'?'Avant la fin du mois':`${DELAI[t.delai]||'1 semaine'} pour la faire`;
 function tState(t,u){const rs=S.runs.filter(r=>r.tid===t.id&&r.status!=='echec');
  if(t.goal){return u&&rs.some(r=>r.team.includes(u.id))?{s:'deja'}:{s:'dispo'}}
  const rec=rs.find(r=>r.status==='recrute');if(rec)return{s:'recrute',run:rec};
  if(t.freq==='unique')return rs.length?{s:'pris',run:rs[0]}:{s:'dispo'};
- if(t.freq==='hebdo')return rs.some(r=>weekKey(r.at)===weekKey(now()))?{s:'plus tard',next:nextMonday()}:{s:'dispo'};
+ if(t.freq==='hebdo')return rs.some(r=>satOf(r.at)===satOf(now()))?{s:'plus tard',next:(()=>{const d=pd(satOf(now()));d.setDate(d.getDate()+1);return ymd(d)})()}:{s:'dispo'};
  if(t.freq==='mensuel')return rs.some(r=>monthKey(r.at)===monthKey(now()))?{s:'plus tard',next:nextMonth()}:{s:'dispo'};
- if(t.places>1&&rs.some(r=>ACTIVE.includes(r.status)))return{s:'pris'};
+ if(t.freq==='unique'&&rs.some(r=>ACTIVE.includes(r.status)))return{s:'pris'};
  if(u){if(rs.some(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)))return{s:'deja'};
   if(t.cap&&rs.filter(r=>r.team.includes(u.id)&&monthKey(r.at)===monthKey(now())).length>=t.cap)return{s:'cap',next:nextMonth()}}
  return{s:'dispo'}}
@@ -358,11 +365,14 @@ function saleApply(r,x,by){if(x.status!=='attente')return;x.status='ok';x.by=by;
  if(d===r.goal){gain(u,r.pts,'Mission : '+r.title);notify(r.team[0],`🎉 Objectif atteint : « ${r.title} » +${r.pts} pts`)}
  else if(d>r.goal&&r.extra){gain(u,r.extra,'Bonus vente : '+r.title);notify(r.team[0],`+${r.extra} pts : ${r.unit||'unité'} en plus vendu(e) !`)}
  else notify(r.team[0],`Vente validée : ${d}/${r.goal} pour « ${r.title} »`)}
-function ensureGoals(){if(!me||!me.jeune||REAL||OFFLINE)return;S.tpl.filter(t=>t.goal&&t.pole==='all').forEach(t=>{if(!S.runs.some(r=>r.tid===t.id&&r.team.includes(me.id)))add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]})})}
+function ensureWeekly(){if(!canAg()||REAL||OFFLINE||!LOADED)return;const sat=satOf(now()),id='ev_hlt_'+sat;if(!S.events.some(e=>e.id===id)){add('event',{id,title:'Hors la Tess',date:sat,time:'14:00',place:'À préciser',desc:'',weekly:1}).rsvp={}}}
+function ensureGoals(){if(!me||!me.jeune||REAL||OFFLINE||!LOADED)return;S.tpl.filter(t=>t.goal&&t.pole==='all').forEach(t=>{if(!S.runs.some(r=>r.tid===t.id&&r.team.includes(me.id)))add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]})})}
 function validateRun(r,by){if(r.status!=='attente')return;Object.assign(r,{status:'validee',by,validatedAt:now()});persist(r);
+ const cr=r.proof&&r.proof.credits;if(cr&&cr.length){cr.forEach(c=>{if(!c.uid||!user(c.uid))return;gain(user(c.uid),c.p,`Mission : ${r.title} (${c.n})`);notify(c.uid,`+${c.p} pts : ${c.n} pour « ${r.title} »`)});return}
  r.team.forEach(id=>{gain(user(id),r.pts,'Mission : '+r.title);notify(id,`Mission validée${by==='auto'?' automatiquement':''} : « ${r.title} » +${r.pts} pts`)})}
 function failRun(r,why){const pen=Math.ceil(r.pts/2);r.team.forEach(id=>{gain(user(id),-pen,'Pénalité : '+r.title);notify(id,`−${pen} pts : « ${r.title} » (${why}). La mission retourne dans la banque.`)});Object.assign(r,{status:'echec',pen,why});persist(r)}
 function autoRun(){if(REAL||!isAdmin())return;let n=0;
+ [...S.gacts.filter(a=>now()-(a.at||0)>2*864e5),...S.games.filter(x=>now()-(x.at||0)>2*864e5)].slice(0,150).forEach(removeDoc);
  for(const r of S.runs){
   if(r.goal){let ch=false;(r.sales||[]).forEach(x=>{if(x.status==='attente'&&now()-x.at>=48*3600000){saleApply(r,x,'auto');ch=true;n++}});
    if(r.status==='encours'&&r.dl&&now()>endDay(r.dl)){r.status=goalDone(r)>=r.goal?'validee':'echec';r.why=goalDone(r)>=r.goal?'':'objectif non atteint';r.pen=0;ch=true;n++}
@@ -379,10 +389,10 @@ function reminders(){const out=[];
  if(isAdmin()&&S.tpl.length)POLES.forEach(p=>{const c=availCount(p.id);if(c<3)out.push({x:`Banque ${p.s} presque vide : ${c} mission(s) dispo.`,r:1})});
  if(isAdmin()){const nv=S.users.filter(u=>u.role==='nouveau').length;if(nv)out.push({x:`${nv} nouveau(x) compte(s) à ranger dans un pôle (Admin → Membres).`})}
  return out}
-const myNotifs=()=>S.notifs.filter(n=>n.to===me.id||(n.to==='admins'&&isAdmin())).sort((a,b)=>b.at-a.at);
+const myNotifs=()=>S.notifs.filter(n=>(n.to===me.id||(n.to==='admins'&&isAdmin()))&&now()-(n.at||0)<14*864e5).sort((a,b)=>b.at-a.at);
 
 const UI={tab:'home',mv:'bank',mf:'tout',adm:'valider',pole:'com',jf:'tout',bf:'Toutes',bk:'tout',open:null,auth:'login'};
-const TABS={home:'Accueil',missions:'Missions',agenda:'Agenda',journal:'Journal',shop:'Boutique',admin:'Admin'};
+const TABS={home:'Accueil',missions:'Missions',agenda:'Agenda',journal:'Journal',shop:'Boutique',admin:'Admin',games:'Jeux'};
 const tabsFor=()=>me.jeune?['home','missions','agenda','journal','shop'].concat(isAdmin()?['admin']:[]):['home','agenda','journal','shop','admin'];
 
 function vLogin(){const m=UI.auth;return `<section class="login hero">
@@ -410,7 +420,7 @@ const evCard=e=>e?`<button class="card next" data-a="tab" data-id="agenda" style
 const remList=rem=>rem.length?`<div class="list">${rem.map(r=>`<p class="note ${r.r?'r':''}">${esc(r.x)}</p>`).join('')}</div>`:'';
 
 function seasonCard(){const k=seasonKey(now()),v=me.season||0,nx=PALIERS.find(p=>v<p.p),pv=[...PALIERS].reverse().find(p=>v>=p.p);
- return `<section class="card"><div class="row sp"><h2>Saison ${esc(seasonName(k))}</h2><b>${v} pts</b></div>${nx?`<div class="prog"><div class="bar"><i style="width:${Math.min(100,Math.round(v/nx.p*100))}%"></i></div><small>${nx.p} pts : ${esc(nx.r)}</small></div>`:'<p class="note">Saison terminée au max. Champion !</p>'}<p class="demo">Le classement des pôles repart à zéro à chaque saison (tous les 3 mois). Ton niveau et ton solde restent.</p></section>`}
+ return `<section class="card"><div class="row sp"><h2>Saison ${esc(seasonName(k))}</h2><b>${v} pts</b></div>${nx?`<div class="prog"><div class="bar"><i style="width:${Math.min(100,Math.round(v/nx.p*100))}%"></i></div><small>${nx.p} pts : ${esc(nx.r)}</small></div>`:'<p class="note">Saison terminée au max. Champion !</p>'}<p class="demo">Le classement des pôles repart à zéro à chaque saison (tous les 3 mois). Tes points perso restent.</p></section>`}
 const MOIS=t=>new Date(t).toLocaleDateString('fr-FR',{month:'long'});
 function votesFor(mk){const c={};Object.values(S.me).forEach(d=>{const v=d.votes&&d.votes[mk];if(v&&user(v))c[v]=(c[v]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])}
 function vHome(){const rem=reminders();
@@ -418,21 +428,20 @@ function vHome(){const rem=reminders();
   return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p><h1 style="font-size:34px;color:var(--gold)">Le QG des admins</h1>
   <div class="tiles"><button class="tile" data-a="goAdm" data-id="valider"><b>${pendingCount()}</b><span>À valider</span></button><button class="tile" data-a="goAdm" data-id="banque"><b>${late}</b><span>Échéance proche</span></button><button class="tile" data-a="goAdm" data-id="banque"><b>${low}</b><span>Banque presque vide</span></button></div></section>
   ${!S.tpl.length?'<section class="card"><h2>Bienvenue !</h2><p>La banque est vide. Charge les missions HLT de départ, la boutique et les catégories du budget en un clic.</p><button class="btn gold big" data-a="init">Charger les missions HLT</button></section>':''}
-  ${remList(rem)}<section class="card"><h2>Classement de la saison</h2>${ranking()}<p class="demo">Saison ${esc(seasonName(seasonKey(now())))} · remise à zéro tous les 3 mois</p></section>${evCard(nextEvent())}`}
- const {l,nx}=level(me),act=myActive().sort((a,b)=>String(a.dl||'9').localeCompare(String(b.dl||'9'))),nxt=act[0],pos=[...S.poles].sort((a,b)=>b.pts-a.pts).findIndex(p=>p.id===me.pole)+1;
- return `<section class="hero"><div class="row sp"><p class="hi">Salut ${esc(me.name)}</p><span class="lvl">${svg('star').replace('<svg','<svg style="width:15px;height:15px;fill:var(--gold);stroke:none"')}${l.n}</span></div>
+  ${remList(rem)}<button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux de groupe</button><section class="card"><h2>Classement de la saison</h2>${ranking()}<p class="demo">Saison ${esc(seasonName(seasonKey(now())))} · remise à zéro tous les 3 mois</p></section>${evCard(nextEvent())}`}
+ const act=myActive().sort((a,b)=>String(a.dl||'9').localeCompare(String(b.dl||'9'))),nxt=act[0],pos=[...S.poles].sort((a,b)=>b.pts-a.pts).findIndex(p=>p.id===me.pole)+1;
+ return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p>
   <div class="bp">${me.points}<small>pts</small></div>
-  ${nx?`<div class="row"><div class="bar"><i style="width:${Math.min(100,Math.round((me.earned-l.m)/(nx.m-l.m)*100))}%"></i></div><small>encore ${nx.m-me.earned} pts pour ${nx.n}</small></div>`:'<small>Niveau max atteint. Respect.</small>'}<button class="btn sm" style="background:#ffffff1f;color:#f6efe0;justify-self:start" data-a="hist">Voir l'historique de mes points</button></section>
+<button class="btn sm" style="background:#ffffff1f;color:#f6efe0;justify-self:start" data-a="hist">Voir l'historique de mes points</button></section>
  ${(()=>{const c=chestInfo(me.id);return c.avail>0?`<button class="card chest" data-a="openChest"><span class="gift">🎁</span><div><b>${c.avail>1?c.avail+' coffres surprise':'Coffre surprise'} à ouvrir !</b><small>Appuie pour découvrir ton gain</small></div></button>`:`<p class="demo" style="text-align:center">🎁 Encore ${c.next} mission${c.next>1?'s':''} validée${c.next>1?'s':''} avant ton prochain coffre surprise</p>`})()}
- <button class="btn gold big full" data-a="findM">Trouver une mission</button>${remList(rem)}
- ${seasonCard()}
- ${badges(me).length?`<section class="card"><h2>Mes badges</h2>${badgeRow(me)}</section>`:''}
+ <button class="btn gold big full" data-a="findM">Trouver une mission</button><button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux de groupe${S.games.some(x=>x.status!=='end'&&now()-x.at<6*3600000)?' · partie en cours':''}</button>${remList(rem)}
  ${nxt?`<section class="card"><div class="sec" style="margin:0"><h2>À faire</h2><span class="mute">${act.length} en cours</span></div>${runCard(nxt)}</section>`:''}
- ${evCard(nextEvent())}
- <section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${P(me.pole).c};width:14px;height:14px"></span>${esc(P(me.pole).n)}</h2><span class="st">${pos}${pos===1?'er':'e'} sur 4</span></div>${ranking(me.pole)}<p class="demo">Chaque point gagné compte pour toi et pour ton pôle. La boutique ne fait jamais baisser le pôle.</p></section>${top4Html(me.pole)}`}
+ ${(()=>{const e=nextEvent();return e?`<button class="card next" data-a="tab" data-id="agenda" style="text-align:left;cursor:pointer"><span class="ico">${svg('agenda')}</span><div><small>${e.weekly?'Ce samedi':'Prochain événement'}</small><b>${esc(e.title)}</b><small>${fmtD(e.date)} · ${esc(e.time)} · ${esc(e.place)}</small>${e.desc?`<p style="margin:6px 0 0">${esc(e.desc)}</p>`:e.weekly?'<p class="mute" style="margin:6px 0 0">Programme pas encore écrit.</p>':''}</div></button>`:''})()}
+ <section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${P(me.pole).c};width:14px;height:14px"></span>${esc(P(me.pole).n)}</h2><span class="st">${pos}${pos===1?'er':'e'} sur 4</span></div>${ranking(me.pole)}<p class="demo">Chaque point gagné compte pour toi et pour ton pôle. La boutique ne fait jamais baisser le pôle.</p></section>
+ <details class="card"><summary><b>Classements et saison</b></summary><div style="margin-top:10px">${seasonCard()}${top4Html(me.pole)}</div></details>`}
 
 function tplCard(t,u){const st=tState(t,u),pts=finalPts(t),off=!['dispo','recrute'].includes(st.s);
- const tags=[t.goal?`<span class="tag t">Objectif : ${t.goal} ${esc(t.unit||'')}${t.goal>1?'s':''}</span>`:'',t.pole==='all'?'<span class="tag t">Pour tous</span>':'',t.delai==='urgent'?`<span class="tag u">Urgent</span>`:'',t.places>1?`<span class="tag t">À ${t.places}${st.s==='recrute'?` · ${st.run.team.length}/${t.places} inscrits`:''}</span>`:'<span class="tag">Solo</span>',`<span class="tag">${esc(FREQ[t.freq]||'')}</span>`,t.aide?`<span class="tag t">Aide · ${esc(P(t.pole).s)}</span>`:'',
+ const tags=[(t.roles||[]).length?`<span class="tag t">${t.roles.map(x=>esc(x.n)).join(' · ')}</span>`:'',t.goal?`<span class="tag t">Objectif : ${t.goal} ${esc(t.unit||'')}${t.goal>1?'s':''}</span>`:'',t.pole==='all'?'<span class="tag t">Pour tous</span>':'',t.delai==='urgent'?`<span class="tag u">Urgent</span>`:'',`<span class="tag">${esc(FREQ[t.freq]||'')}</span>`,t.aide?`<span class="tag t">Aide · ${esc(P(t.pole).s)}</span>`:'',
   st.s==='plus tard'||st.s==='cap'?`<span class="tag">Revient le ${fmtD(st.next)}</span>`:'',st.s==='pris'?'<span class="tag">Déjà prise</span>':'',st.s==='deja'?'<span class="tag">Tu l\'as déjà</span>':''].join('');
  return `<button class="mc ${off?'off':''}" style="--c:${t.delai==='urgent'?'var(--red)':P(t.pole).c}" data-a="tpl" data-id="${esc(t.id)}"><span class="sb"></span><div><h3>${t.star?'★ ':''}${esc(t.title)}</h3><div class="tags">${tags}</div></div><div class="pts">+${pts}<small>pts</small></div></button>`}
 function runBadge(r){return {recrute:'<span class="st todo">Équipe en cours</span>',encours:r.dl&&dLeft(r.dl)<=1?'<span class="st ko">À rendre '+rel(r.dl)+'</span>':'<span class="st todo">À faire · '+(r.dl?rel(r.dl):'')+'</span>',attente:'<span class="st wait">En attente de validation</span>',refusee:'<span class="st ko">Preuve refusée</span>',validee:`<span class="st done">+${r.pts} pts</span>`,echec:`<span class="st ko">${r.pen?'−'+r.pen+' pts':'Libérée'}</span>`}[r.status]||''}
@@ -443,16 +452,16 @@ function vMissions(){const act=myActive();
  if(UI.mv==='mine'){const done=S.runs.filter(r=>r.team.includes(me.id)&&['validee','echec'].includes(r.status)).sort((a,b)=>(b.validatedAt||b.at)-(a.validatedAt||a.at)).slice(0,10);
   return `${seg}<div class="list">${act.map(runCard).join('')||'<p class="empty">Aucune mission en cours.<br><button class="btn gold" style="margin-top:12px" data-a="mv" data-id="bank">Voir la banque</button></p>'}</div>
   ${done.length?`<details class="card"><summary><b>Historique (${done.length})</b></summary><div class="list" style="margin-top:10px">${done.map(runCard).join('')}</div></details>`:''}`}
- let L=S.tpl.filter(t=>t.pole===me.pole||t.aide||t.pole==='all');
- if(UI.mf==='urgent')L=L.filter(t=>t.delai==='urgent');if(UI.mf==='solo')L=L.filter(t=>t.places===1);if(UI.mf==='team')L=L.filter(t=>t.places>1);
+ let L=S.tpl.filter(t=>(t.pole===me.pole||t.aide||t.pole==='all')&&!(t.goal&&t.pole==='all'));
+ if(UI.mf&&UI.mf!=='tout')L=L.filter(t=>t.freq===UI.mf);const hid=L.filter(t=>!['dispo','recrute'].includes(tState(t,me).s)).length;L=L.filter(t=>['dispo','recrute'].includes(tState(t,me).s));
  const rank=t=>{const s=tState(t,me).s;return (['dispo','recrute'].includes(s)?0:2)+(t.delai==='urgent'?-1:0)};L.sort((a,b)=>rank(a)-rank(b)||finalPts(b)-finalPts(a));
- return `${seg}<div class="chips">${[['tout','Tout'],['urgent','Urgent'],['solo','Solo'],['team','À plusieurs']].map(([k,l])=>`<button class="chip ${UI.mf===k?'on':''}" data-a="mf" data-id="${k}">${l}</button>`).join('')}</div>
- ${act.length>=2?'<p class="note">Tu as déjà 2 missions en cours : termine-en une pour en prendre une autre.</p>':''}
- <div class="list">${L.map(t=>tplCard(t,me)).join('')||'<p class="empty">Rien ici pour le moment.</p>'}</div>
- <button class="btn ghost full" data-a="propose">+ Proposer une mission</button>`}
+ return `${seg}<div class="chips">${[['tout','Tout'],['hebdo','Cette semaine'],['mensuel','Ce mois'],['libre','Toujours dispo'],['unique','Une fois']].map(([k,l])=>`<button class="chip ${UI.mf===k?'on':''}" data-a="mf" data-id="${k}">${l}</button>`).join('')}</div>
+ ${myLimit()>=2?'<p class="note">Tu as déjà 2 missions en cours : termine-en une pour en prendre une autre.</p>':''}
+ <div class="list">${L.map(t=>tplCard(t,me)).join('')||'<p class="empty">Rien ici pour le moment.</p>'}</div>${hid?`<p class="demo" style="text-align:center">${hid} mission${hid>1?'s':''} déjà prise${hid>1?'s':''} ou qui revien${hid>1?'nent':'t'} plus tard.</p>`:''}
+ <button class="btn ghost full" data-a="ideaM">💡 Une idée de mission ? Poste-la dans le Journal</button>`}
 
 function tplSheet(id){const t=S.tpl.find(x=>x.id===id);if(!t)return;const st=tState(t,me),full=myActive().length>=2;let act='';
- if(me.jeune){if(st.s==='dispo')act=`<button class="btn gold full big" data-a="take" data-id="${esc(t.id)}" ${full?'disabled':''}>${t.places>1?"Lancer l'équipe":'Prendre la mission'}</button>${full?'<p class="demo">Maximum 2 missions en cours.</p>':''}`;
+ if(me.jeune){if(st.s==='dispo')act=`<button class="btn gold full big" data-a="take" data-id="${esc(t.id)}" ${full?'disabled':''}>Prendre la mission</button>${full?'<p class="demo">Maximum 2 missions en cours.</p>':''}`;
   else if(st.s==='recrute')act=st.run.team.includes(me.id)?'<p class="note">Tu es inscrit, on attend les autres.</p>':`<button class="btn gold full big" data-a="take" data-id="${esc(t.id)}" ${full?'disabled':''}>Rejoindre l'équipe</button>`;
   else act=`<p class="note">${st.s==='pris'?"Quelqu'un a déjà pris cette mission.":st.s==='deja'?'Tu fais déjà cette mission.':`Elle revient le ${fmtD(st.next)}.`}</p>`}
  sheet(`<h2>${t.star?'★ ':''}${esc(t.title)}</h2><div class="pts" style="text-align:left;font-size:44px;color:var(--gold2)">+${finalPts(t)} pts${t.delai==='urgent'?'<small>dont +50 % urgent</small>':''}</div>
@@ -460,7 +469,7 @@ function tplSheet(id){const t=S.tpl.find(x=>x.id===id);if(!t)return;const st=tSt
  ${t.note?`<p>${esc(t.note)}</p>`:''}
  ${st.s==='recrute'?`<div class="mates">${st.run.team.map(i=>`<span class="mate">${esc(nm(i))}</span>`).join('')}${Array(Math.max(0,t.places-st.run.team.length)).fill('<span class="mate e">Place libre</span>').join('')}</div><p class="demo">La mission démarre quand l'équipe est complète. Pas complète en 7 jours : libérée sans pénalité.</p>`:''}
  ${act}${isAdmin()?`<button class="btn ghost full" data-a="editT" data-id="${esc(t.id)}">Modifier la mission</button>`:''}<details><summary class="demo">Les règles</summary><p class="demo" style="margin-top:6px">Échéance dépassée ou 2 preuves refusées : tu perds la moitié des points de la mission et elle retourne dans la banque. Tu peux abandonner gratuitement une fois par mois.</p></details>`)}
-function proofHtml(p){p=p||{};return (p.imgId||p.text||p.link)?`<div class="pv">${imgTag(p.imgId,'Preuve')}${p.text?`<p>${esc(p.text)}</p>`:''}${okUrl(p.link)?`<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a>`:''}</div>`:''}
+function proofHtml(p){p=p||{};return (p.imgId||p.text||p.link)?`<div class="pv">${(p.credits||[]).length?(p.credits[0].n==='Participant'?`<p><b>À plusieurs :</b> ${p.credits.map(c=>esc(nm(c.uid))).join(', ')} (+${p.credits[0].p} chacun)${p.who?`<br><small>${esc(p.who)}</small>`:''}</p>`:`<p>${p.credits.map(c=>`<b>${esc(c.n)}</b> : ${c.uid?esc(nm(c.uid))+` (+${c.p})`:'personne'}`).join(' · ')}</p>`):''}${imgTag(p.imgId,'Preuve')}${p.text?`<p>${esc(p.text)}</p>`:''}${okUrl(p.link)?`<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.link)}</a>`:''}</div>`:''}
 function goalSheet(r){const mine=r.team.includes(me.id),d=goalDone(r),open=r.status==='encours';
  sheet(`<h2>${esc(r.title)}</h2><div class="pts" style="text-align:left;font-size:44px;color:var(--gold2)">${d}/${r.goal}<small>${esc(r.unit||'')}${r.goal>1?'s':''} validé(s)</small></div>
  <div class="prog"><div class="bar"><i style="width:${Math.min(100,Math.round(d/r.goal*100))}%"></i></div></div>
@@ -468,8 +477,8 @@ function goalSheet(r){const mine=r.team.includes(me.id),d=goalDone(r),open=r.sta
  <div>${(r.sales||[]).map((x,i)=>`<div class="nt">${esc(r.unit||'Unité')} n°${i+1} · <b style="color:${x.status==='ok'?'var(--ok)':x.status==='ko'?'var(--red)':'var(--warn)'}">${x.status==='ok'?'validé':x.status==='ko'?'refusé':'en attente'}</b>${x.proof&&x.proof.text?`<small>${esc(x.proof.text)}</small>`:''}</div>`).join('')}</div>
  ${mine&&open?`<button class="btn gold full big" data-a="sale" data-id="${esc(r.id)}">J'ai vendu un ${esc(r.unit||'')}</button>`:''}
  ${!open?`<p class="note">${d>=r.goal?'Mission réussie 🎉':'Mission terminée'}</p>`:''}<p class="demo">Pas de pénalité si l'objectif n'est pas atteint à la fin.</p>`)}
-function runSheet(id){const r=S.runs.find(x=>x.id===id);if(!r)return;if(r.goal)return goalSheet(r);const mine=r.team.includes(me.id);
- const btns=mine?[['encours','refusee'].includes(r.status)?`<button class="btn gold full big" data-a="proof" data-id="${esc(r.id)}">J'ai terminé</button>`:'',['encours','refusee'].includes(r.status)?`<button class="btn ghost full" data-a="help" data-id="${esc(r.id)}">J'ai besoin d'aide</button>`:'',ACTIVE.includes(r.status)&&r.status!=='attente'?`<button class="btn ghost full" data-a="quit" data-id="${esc(r.id)}">Abandonner</button>`:''].join(''):'';
+function runSheet(id){const r=S.runs.find(x=>x.id===id)||virtGoals().find(x=>x.id===id);if(!r)return;if(r.goal)return goalSheet(r);const mine=r.team.includes(me.id);
+ const btns=mine?[['encours','refusee'].includes(r.status)?`<button class="btn gold full big" data-a="proof" data-id="${esc(r.id)}">J'ai terminé</button>`:'',['encours','refusee'].includes(r.status)?`<button class="btn ghost full" data-a="help" data-id="${esc(r.id)}" hidden>J'ai besoin d'aide</button>`:'',ACTIVE.includes(r.status)&&r.status!=='attente'?`<button class="btn ghost full" data-a="quit" data-id="${esc(r.id)}">Abandonner</button>`:''].join(''):'';
  sheet(`<h2>${esc(r.title)}</h2><div class="row">${runBadge(r)}</div>
  <div class="kv"><span>Points</span><b>+${r.pts} pts${r.places>1?' chacun':''}</b>${r.dl?`<span>À rendre</span><b>${fmtD(r.dl)} (${rel(r.dl)})</b>`:''}<span>Équipe</span><b>${r.team.map(i=>esc(nm(i))).join(', ')}${r.places>r.team.length?` · ${r.places-r.team.length} place(s) libre(s)`:''}</b>${r.refusals?`<span>Refus</span><b>${r.refusals}/2</b>`:''}</div>
  ${r.status==='refusee'&&r.reason?`<p class="note r">Refusée : ${esc(r.reason)}. Dernière chance avant pénalité.</p>`:''}
@@ -505,13 +514,13 @@ function vPoles(){const pid=UI.pole,m=S.users.filter(u=>u.pole===pid&&u.role!=='
  return `${poleChips(pid,'setPole')}
  <section class="hero"><div class="row sp"><p class="hi">${esc(P(pid).n)}</p><span class="lvl">${pos}${pos===1?'er':'e'} sur 4</span></div><div class="bp">${ps.pts}<small>pts</small></div>
  <div class="tiles"><div class="tile"><b>${live.length}</b><span>En cours</span></div><div class="tile"><b>${wait.length}</b><span>À valider</span></div><div class="tile"><b>${live.filter(r=>r.dl&&dLeft(r.dl)<0).length}</b><span>En retard</span></div></div></section>
- ${top4Html(pid)}<section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${level(u).l.n} · ${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
+ ${top4Html(pid)}<section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
  <section class="card"><h2>En cours</h2><div>${live.map(r=>line(r,r.status==='recrute'?`équipe ${r.team.length}/${r.places}`:r.status==='refusee'?'preuve refusée':r.dl?rel(r.dl):'')).join('')||'<p class="empty">Aucune mission en cours.</p>'}</div></section>
  ${wait.length?`<section class="card"><h2>À valider</h2><div>${wait.map(r=>line(r,'preuve envoyée')).join('')}</div><button class="btn gold sm" data-a="adm" data-id="valider">Aller valider</button></section>`:''}
  <section class="card"><h2>Terminées</h2><div>${done.map(r=>line(r,'validée le '+new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))).join('')||'<p class="empty">Rien pour le moment.</p>'}</div></section>
  ${ko.length?`<section class="card"><h2>Pénalités récentes</h2><div>${ko.map(r=>line(r,`−${r.pen} pts · ${esc(r.why||'')}`)).join('')}</div></section>`:''}`}
 function vMembres(){const nv=S.users.filter(u=>u.role==='nouveau');
- const row=u=>`<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${u.pole?P(u.pole).c:'var(--gold)'}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${u.pole?`${level(u).l.n} · ${u.earned} pts gagnés`:u.role==='nouveau'&&u.wish?`Veut : ${u.wish==='adulte'?'animateur / référent':esc(P(u.wish).n)} · ${esc(u.email||'')}`:esc(u.email||'')}</small></div><b>${u.pole?u.points+' pts':''}</b></button>`;
+ const row=u=>`<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${u.pole?P(u.pole).c:'var(--gold)'}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${u.pole?`${u.earned} pts gagnés`:u.role==='nouveau'&&u.wish?`Veut : ${u.wish==='adulte'?'animateur / référent':esc(P(u.wish).n)} · ${esc(u.email||'')}`:esc(u.email||'')}</small></div><b>${u.pole?u.points+' pts':''}</b></button>`;
  const nrow=u=>`<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center">${row(u)}${u.wish&&u.wish!=='adulte'&&POLES.some(p=>p.id===u.wish)?`<button class="btn ok sm" data-a="okWish" data-id="${esc(u.id)}">Valider</button>`:''}</div>`;
  return `<p class="demo">Les jeunes et les référents créent leur compte depuis la page de connexion. Tu les ranges ensuite ici.</p>
  ${nv.length?`<section class="card"><h2>Nouveaux comptes (${nv.length})</h2><p class="demo">« Valider » le met dans le pôle qu'il a choisi. Touche le nom pour choisir autre chose.</p><div>${nv.map(nrow).join('')}</div></section>`:''}
@@ -547,14 +556,16 @@ function vBilan(){const off=UI.bm||0,d0=new Date();d0.setDate(1);d0.setMonth(d0.
  <section class="card"><h2>Budget du mois</h2><div class="row sp"><span>Entrées</span><b>${eur(rec)}</b></div><div class="row sp"><span>Dépenses</span><b>${eur(dep)}</b></div></section>
  <button class="btn ghost full" data-a="copyBilan" data-id="${off}">Copier le bilan (pour les financeurs)</button>`}
 
-function vAgenda(){const up=S.events.filter(e=>dLeft(e.date)>=(isAdmin()?-14:0)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),jeunes=S.users.filter(u=>u.jeune);
- return `${isAdmin()?'<button class="btn gold" data-a="newE">+ Ajouter un événement</button>':''}
+function vAgenda(){const up=S.events.filter(e=>!e.off&&dLeft(e.date)>=(isAdmin()?-14:0)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),jeunes=S.users.filter(u=>u.jeune);
+ return `${canAg()?`<button class="btn gold" data-a="newE">+ Ajouter un événement</button>${!isAdmin()?'<p class="demo">Ton pôle tient l\'agenda : mets à jour le programme de chaque samedi.</p>':''}`:''}
  <section class="card">${up.map(e=>{const rs=e.rsvp||{},yes=Object.keys(rs).filter(k=>rs[k]),no=Object.keys(rs).filter(k=>rs[k]===false).length,none=jeunes.filter(u=>!(u.id in rs)).length,mine=rs[me.id],d=pd(e.date),n=dLeft(e.date);
   return `<div class="ev"><div class="dt"><b>${d.getDate()}</b><small>${d.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')}</small></div><div>
   <div class="row sp"><h3>${esc(e.title)}</h3>${n<=1?`<span class="st ko">${n?'Demain':"Aujourd'hui"}</span>`:''}</div><p><b>${esc(e.time)}</b> · ${esc(e.place)}</p>${e.desc?`<p class="mute">${esc(e.desc)}</p>`:''}
-  <div class="rs"><button class="btn sm ${mine===true?'ok':'ghost'}" data-a="rsvp" data-id="${esc(e.id)}" data-v="1">Je viens</button><button class="btn sm ${mine===false?'red':'ghost'}" data-a="rsvp" data-id="${esc(e.id)}" data-v="0">Je ne viens pas</button></div>
-  <p class="demo" style="margin-top:6px"><b style="color:var(--ink)">${yes.length} viennent</b> · ${no} non · ${none} sans réponse${isAdmin()&&yes.length?`<br>${yes.map(k=>esc(nm(k))).join(', ')}`:''}</p>
-  ${isAdmin()?`<div class="row" style="margin-top:8px"><button class="btn sm gold" data-a="appel" data-id="${esc(e.id)}">Faire l'appel${(S.atts.find(a=>a.ev===e.id)||{}).present?` (${S.atts.find(a=>a.ev===e.id).present.length})`:''}</button><button class="btn ghost sm" data-a="delE" data-id="${esc(e.id)}">Supprimer</button></div>`:''}</div></div>`}).join('')||'<p class="empty">Aucun événement prévu.</p>'}</section>`}
+  ${e.weekly?'':`<div class="rs"><button class="btn sm ${mine===true?'ok':'ghost'}" data-a="rsvp" data-id="${esc(e.id)}" data-v="1">Je viens</button><button class="btn sm ${mine===false?'red':'ghost'}" data-a="rsvp" data-id="${esc(e.id)}" data-v="0">Je ne viens pas</button></div>
+  <p class="demo" style="margin-top:6px"><b style="color:var(--ink)">${yes.length} viennent</b> · ${no} non · ${none} sans réponse${isAdmin()&&yes.length?`<br>${yes.map(k=>esc(nm(k))).join(', ')}`:''}</p>`}
+  ${me.jeune&&n===0?(e.here||{})[me.id]?'<p class="st done" style="margin-top:8px;display:inline-block">Tu as pointé ✓</p>':`<button class="btn gold sm" style="margin-top:8px" data-a="here" data-id="${esc(e.id)}">Je suis là</button>`:''}
+  ${canAg()?`<div class="row" style="margin-top:8px"><button class="btn ghost sm" data-a="editE" data-id="${esc(e.id)}">Modifier</button></div>`:''}
+  ${isAdmin()?`<div class="row" style="margin-top:8px"><button class="btn sm gold" data-a="appel" data-id="${esc(e.id)}">${(S.atts.find(a=>a.ev===e.id)||{}).present?`Présences confirmées (${S.atts.find(a=>a.ev===e.id).present.length})`:`Confirmer les présences${Object.keys(e.here||{}).length?` · ${Object.keys(e.here).length} pointé(s)`:''}`}</button></div>`:''}</div></div>`}).join('')||'<p class="empty">Aucun événement prévu.</p>'}</section>`}
 
 function vJournal(){let ps=[...S.posts];if(UI.jf!=='tout')ps=ps.filter(p=>p.kind===UI.jf);const sc=p=>Object.values(p.re||{}).reduce((a,v)=>a+v.length,0);
  ps.sort((a,b)=>UI.jf==='idee'?sc(b)-sc(a)||b.at-a.at:b.at-a.at);
@@ -578,10 +589,12 @@ function render(){
  if(!AUTH&&!OFFLINE){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vLogin();return}
  if(!me){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML='<section class="hero"><h1 style="font-size:30px;color:var(--gold)">Connexion…</h1><p>Si ça dure, actualise la page.</p><button class="btn gold" data-a="reload">Actualiser</button></section><button class="btn ghost full" data-a="logout">Se déconnecter</button>';return}
  if(!isMember()){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vWait();return}
- if(!tabsFor().includes(UI.tab))UI.tab='home';
- ensureGoals();
+ if(!tabsFor().includes(UI.tab)&&UI.tab!=='games')UI.tab='home';
+ ensureGoals();ensureWeekly();
  $('#top').hidden=false;$('#top').innerHTML=vTop();
- $('#app').innerHTML=({home:vHome,missions:vMissions,agenda:vAgenda,journal:vJournal,shop:vShop,admin:vAdmin}[UI.tab]||vHome)();
+ const keep={};let foc=null;if(UI.tab==='games'){document.querySelectorAll('#app input[id],#app textarea[id]').forEach(e=>{if(e.type!=='checkbox')keep[e.id]=e.value});if(document.activeElement&&document.activeElement.id)foc=document.activeElement.id}
+ $('#app').innerHTML=({home:vHome,missions:vMissions,agenda:vAgenda,journal:vJournal,shop:vShop,admin:vAdmin,games:vGames}[UI.tab]||vHome)();
+ if(UI.tab==='games'){Object.entries(keep).forEach(([k,v])=>{const e=document.getElementById(k);if(e)e.value=v});if(foc){const e=document.getElementById(foc);if(e)e.focus()}gTick()}
  $('#nav').innerHTML=vNav();hydrate()}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
 function sheet(h){const o=$('#ov');o.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><button class="x" data-a="close" aria-label="Fermer">×</button>${h}</div>`;o.hidden=false;hydrate()}
@@ -592,7 +605,7 @@ const poleOpts=(s,all)=>(all?`<option value="all" ${s==='all'?'selected':''}>Tou
 const opts=(o,s)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k===s?'selected':''}>${l}</option>`).join('');
 let PROOF={},POSTIMG=null,INV=null,RECIMG=null,BUSY=false;
 const tplForm=(pid,x={})=>`<label class="f">Pôle<select id="tP">${poleOpts(pid,true)}</select></label><label class="f">Titre<input id="tT" value="${esc(x.title||'')}" placeholder="Ex. : Faire une réservation"></label>
- <div class="g2"><label class="f">Points<input id="tN" type="number" min="1" value="${x.pts||10}" inputmode="numeric"></label><label class="f">Nombre de jeunes<input id="tK" type="number" min="1" max="10" value="${x.places||1}"></label></div>
+ <div class="g2"><label class="f">Points<input id="tN" type="number" min="1" value="${x.pts||10}" inputmode="numeric"></label><input id="tK" type="hidden" value="1"></div>
  <div class="g2"><label class="f">Délai<select id="tD">${opts(DELAI,x.delai||'s1')}</select></label><label class="f">Fréquence<select id="tF">${opts(FREQ,x.freq||'libre')}</select></label></div>
  <label class="f">Preuve attendue (facultatif)<input id="tH" value="${esc(x.hint||'')}" placeholder="Ex. : capture du mail"></label>
  <div class="vc"><h3>Mission à objectif (facultatif)</h3><p class="demo">Ex. : vendre 3 maillots. Le jeune déclare chaque vente, un admin valide, la mission se remplit au fur et à mesure.</p><div class="g2"><label class="f">Objectif (0 = mission normale)<input id="tG" type="number" min="0" value="${+(x.goal||0)}"></label><label class="f">Points par unité en plus<input id="tX" type="number" min="0" value="${+(x.extra||0)}"></label></div><label class="f">Nom de l'unité<input id="tU" value="${esc(x.unit||'maillot')}" placeholder="maillot"></label></div>
@@ -620,25 +633,37 @@ const A={
  mv(id){UI.mv=id;render()},mf(id){UI.mf=id;render()},setPole(id){UI.pole=id;render()},adm(id){UI.adm=id;render()},jf(id){UI.jf=id;render()},bf(id){UI.bf=id;render()},bk(id){UI.bk=id;render()},
  bell(){const L=myNotifs().slice(0,30),rem=reminders();sheet(`<h2>Notifications</h2>${remList(rem)}<div>${L.map(n=>`<div class="nt ${n.read?'':'new'}"><b>${n.read?'':'● '}</b>${esc(n.text)}<small>${new Date(n.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></div>`).join('')||'<p class="empty">Rien de nouveau.</p>'}</div>`);
   if(REAL)return;const unread=L.filter(n=>!n.read&&n.to===me.id);unread.forEach(n=>n.read=true);persist(...unread);if(isAdmin()){const ad=L.filter(n=>!n.read&&n.to==='admins');ad.forEach(n=>n.read=true);persist(...ad)}$('#top').innerHTML=vTop()},
- profile(){const lv=me.jeune?level(me):null;sheet(`<h2>${esc(me.name)}</h2><p class="mute">${esc(me.email||'')} · ${me.pole?esc(P(me.pole).n):'Admin'}${me.role==='admin'&&me.pole?' · admin':''}</p>
-  ${lv?`<div class="kv"><span>Solde</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b><span>Niveau</span><b>${lv.l.n}</b></div>${badgeRow(me)}<button class="btn ghost full" data-a="hist">Historique de mes points</button>`:''}
-  <button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
+ profile(){const lv=me.jeune;sheet(`<h2>Mon espace</h2><p><b>${esc(me.name)}</b></p><p class="mute">${esc(me.email||'')} · ${me.pole?esc(P(me.pole).n):'Admin'}${me.role==='admin'&&me.pole?' · admin':''}</p>
+  ${lv?(()=>{const mk=ymd(new Date()).slice(0,7),evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)&&S.atts.some(a=>a.ev===e.id)),atts=S.atts.filter(a=>evs.some(e=>e.id===a.ev)),pres=atts.filter(a=>(a.present||[]).includes(me.id)).length,late=atts.filter(a=>(a.late||[]).includes(me.id)).length,done=S.runs.filter(r=>r.status==='validee'&&(r.team.includes(me.id)||((r.proof&&r.proof.credits)||[]).some(c=>c.uid===me.id))).sort((a,b)=>(b.validatedAt||0)-(a.validatedAt||0)),buys=S.reqs.filter(r=>r.who===me.id).sort((a,b)=>b.at-a.at).slice(0,5);
+   return `<div class="kv"><span>Mes points</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b><span>Présences ce mois</span><b>${pres}/${atts.length}${late?` · ${late} retard${late>1?'s':''}`:''}</b><span>Missions réussies</span><b>${done.length}</b></div>
+   <button class="btn ghost full" data-a="hist">Historique de mes points</button>
+   <h3>Mes badges</h3>${badges(me).length?badgeRow(me):'<p class="mute">Pas encore de badge. Fais ta première mission !</p>'}
+   ${done.length?`<h3>Dernières missions</h3>${done.slice(0,5).map(r=>`<div class="nt">${esc(r.title)}<small>${r.validatedAt?new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):''}</small></div>`).join('')}`:''}
+   ${buys.length?`<h3>Mes achats</h3>${buys.map(q=>{const it=S.shop.find(i=>i.id===q.item);return `<div class="nt">${esc(it?it.n:'Article')} · ${q.p} pts<small>${q.status==='attente'?'En attente':q.status==='refusee'?'Refusé (points rendus)':'Donné'}</small></div>`}).join('')}`:''}`})():''}
+  <button class="btn ghost full" data-a="bug">🐞 Signaler un bug ou une idée</button><button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
  newPw(){sheet(`<h2>Nouveau mot de passe</h2><label class="f">Mot de passe (6 caractères minimum)<input id="nPw" type="password" minlength="6" autocomplete="new-password"></label><button class="btn gold full big" data-a="savePw">Enregistrer</button>`)},
  async savePw(){const p=$('#nPw').value;if(p.length<6)return toast('6 caractères minimum');const {error}=await sb.auth.updateUser({password:p});if(error)return toast(error.message);RECOV=false;closeSheet();toast('Mot de passe changé')},
- async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;S=empty();UI.auth='login';UI.tab='home';render()},
+ async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;S=empty();UI.auth='login';UI.tab='home';render()},
  tpl:tplSheet,run:runSheet,
  async take(id){if(BUSY)return;const t=S.tpl.find(x=>x.id===id);if(!t)return;if(!t.goal&&myLimit()>=2)return toast('Maximum 2 missions en cours');BUSY=true;
   try{let st=tState(t,me);if(st.s==='recrute'){const r=await fresh(st.run.id)||st.run;if(r.status!=='recrute'||r.team.includes(me.id)){closeSheet();render();return toast("L'équipe a changé, regarde à nouveau")}
     r.team.push(me.id);if(r.team.length>=r.places){r.status='encours';r.dl=deadline(t);r.team.forEach(i=>notify(i,`Équipe complète pour « ${r.title} » : à rendre le ${fmtD(r.dl)}.`))}await persist(r);closeSheet();render();return toast(r.status==='encours'?"Équipe complète, c'est parti !":"Tu as rejoint l'équipe")}
-   if(st.s!=='dispo')return;if(t.goal){add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]});closeSheet();render();return toast('Mission ajoutée à « Mes missions »')}const solo=t.places<=1;add('run',{tid:t.id,pole:t.pole,title:t.title,pts:finalPts(t),places:t.places,team:[me.id],status:solo?'encours':'recrute',at:now(),dl:solo?deadline(t):null,refusals:0});
+   if(st.s!=='dispo')return;if(t.goal){add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]});closeSheet();render();return toast('Mission ajoutée à « Mes missions »')}const solo=true;add('run',{tid:t.id,pole:t.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:solo?'encours':'recrute',at:now(),dl:solo?deadline(t):null,refusals:0});
    closeSheet();render();toast(solo?'Mission prise : elle est dans « Mes missions »':"Équipe lancée : on attend les autres")}finally{BUSY=false}},
  proof(id){PROOF={id};const r=S.runs.find(x=>x.id===id),tt=tplOf(r)||{title:r.title};sheet(`<h2>Envoyer ma preuve</h2><p><b>${esc(r.title)}</b></p><p class="ai">Preuve attendue : ${esc(hintOf(tt))}</p>
   <label class="f">Photo ou capture d'écran<input type="file" id="proofImg" accept="image/*"></label><div id="proofPrev"></div>
+  ${(tt.roles||[]).length?`<div class="vc"><h3>Qui a fait quoi ?</h3><p class="demo">Chacun gagne les points de son rôle. Laisse « personne » si c'est un adulte.</p>${tt.roles.map((x,i)=>`<label class="f">${esc(x.n)} (+${x.p} pts)<select class="pCr" data-i="${i}"><option value="">Personne / un adulte</option>${S.users.filter(u=>u.jeune&&u.role!=='nouveau').sort((a,b)=>(a.pole===me.pole?0:1)-(b.pole===me.pole?0:1)||a.name.localeCompare(b.name)).map(u=>`<option value="${esc(u.id)}" ${u.id===me.id&&i===tt.roles.length-1?'selected':''}>${esc(u.name)}${u.pole!==me.pole?' ('+esc(P(u.pole).s)+')':''}</option>`).join('')}</select></label>`).join('')}</div>`:''}
+${(tt.roles||[]).length?'':`<div class="vc"><h3>Tu l'as fait…</h3><div class="seg"><button class="on" type="button" data-a="solo" data-id="0">Seul</button><button type="button" data-a="solo" data-id="1">À plusieurs</button></div>
+  <div id="pGrp" hidden><p class="demo">Coche ceux qui l'ont fait avec toi : chacun gagne aussi ${r.pts} pts, après validation d'un admin.</p>${(()=>{const others=S.users.filter(u=>u.jeune&&u.role!=='nouveau'&&!r.team.includes(u.id)).sort((a,b)=>a.name.localeCompare(b.name)),ck=u=>`<label class="chk"><input type="checkbox" class="pPa" value="${esc(u.id)}"> ${esc(u.name)}</label>`,mine=others.filter(u=>u.pole===me.pole),rest=others.filter(u=>u.pole!==me.pole);return mine.map(ck).join('')+(rest.length?`<details><summary class="mute">Autres pôles</summary>${rest.map(ck).join('')}</details>`:'')})()}
+  <label class="f">Qui a fait quoi ? (facultatif)<input id="pWho" maxlength="200" placeholder="Ex. : Leyna l'idée, Elhadji le tournage"></label></div></div>`}
   <label class="f">Lien (TikTok, vidéo, Google Docs…)<input id="pLink" type="url" placeholder="https://"></label><label class="f">Petit texte<textarea id="pText" rows="3" maxlength="500" placeholder="Ce que tu as fait"></textarea></label>
   <button class="btn gold full big" data-a="sendProof" data-id="${esc(id)}">Envoyer pour validation</button>`)},
  async sendProof(id,_,b){const r=S.runs.find(x=>x.id===id),link=val('pLink'),text=val('pText');if(link&&!okUrl(link))return toast('Le lien doit commencer par https://');if(!PROOF.img&&!link&&!text)return toast('Ajoute une photo, un lien ou un texte');
   b.disabled=true;b.textContent='Envoi…';let imgId=null;if(PROOF.img){imgId=await putImg(PROOF.img);if(!imgId){b.disabled=false;b.textContent='Envoyer pour validation';return}}
-  r.proof={imgId,link:link||null,text:text||null};r.status='attente';r.submittedAt=now();await persist(r);notify('admins',`Nouvelle preuve : « ${r.title} » (${me.name})`);closeSheet();render();toast('Preuve envoyée !')},
+  const tt=tplOf(r)||{},credits=(tt.roles||[]).map((x,i)=>{const el=document.querySelector(`.pCr[data-i="${i}"]`);return{n:x.n,p:+x.p||0,uid:el?el.value:''}});
+  const grp=$('#pGrp')&&!$('#pGrp').hidden?[...document.querySelectorAll('.pPa:checked')].map(x=>x.value):[];
+  if(!credits.length&&grp.length){[...new Set([...r.team,...grp])].forEach(uid=>credits.push({n:'Participant',p:r.pts,uid}))}
+  r.proof={imgId,link:link||null,text:text||null,credits,who:grp.length?val('pWho'):''};r.status='attente';r.submittedAt=now();await persist(r);notify('admins',`Nouvelle preuve : « ${r.title} » (${me.name})`);closeSheet();render();toast('Preuve envoyée !')},
  help(id){sheet(`<h2>Demander de l'aide</h2><label class="f">De quoi tu as besoin ?<textarea id="hT" rows="3"></textarea></label><label class="f">Points proposés pour celui qui t'aide<input id="hN" type="number" min="1" value="5"></label><p class="demo">Un admin valide, puis l'aide apparaît dans la banque de tous les pôles.</p><button class="btn gold full big" data-a="sendHelp" data-id="${esc(id)}">Envoyer la demande</button>`)},
  sendHelp(id){const t=val('hT');if(!t)return toast("Explique ce qu'il te faut");add('help',{run:id,who:me.id,text:t,pts:Math.max(1,+val('hN')||5),status:'attente'});notify('admins',`Demande d'aide de ${me.name}`);closeSheet();render();toast('Demande envoyée aux admins')},
  quit(id){const r=S.runs.find(x=>x.id===id),free=!(meDoc().abandons||{})[monthKey(now())];
@@ -658,7 +683,7 @@ const A={
  rejH(id){const h=S.helps.find(x=>x.id===id);h.status='refusee';persist(h);notify(h.who,"Ta demande d'aide a été refusée.");render()},
  async init(_,__,b){b.disabled=true;b.textContent='Chargement…';const D=defaults();const {error}=await sb.from('docs').upsert(D.map(o=>({id:o.id,kind:o.k,data:o})));if(error){b.disabled=false;b.textContent='Charger les missions HLT';return toast(error.message)}await refresh();toast('Missions, boutique et budget prêts')},
  newT(pid,_,__,x){sheet(`<h2>Nouvelle mission</h2>${tplForm(typeof pid==='string'&&pid?pid:UI.pole,x||{})}<button class="btn gold full big" data-a="saveT">Ajouter à la banque</button>`)},
- saveT(){const x=readTpl();if(!x.title)return toast('Donne un titre');if(x.delai!=='date')delete x.date;add('tpl',x);closeSheet();UI.pole=x.pole;render();toast('Mission ajoutée à la banque')},
+ saveT(){const x=readTpl();if(!x.title)return toast('Donne un titre');if(x.delai!=='date')delete x.date;add('tpl',x);if(UI.fromIdea){const p=S.posts.find(y=>y.id===UI.fromIdea);if(p&&!p.toM){p.toM=1;p.status='validee';persist(p);if(user(p.who)&&user(p.who).jeune){gain(user(p.who),5,'Idée transformée en mission : '+x.title);notify(p.who,`💡 Ton idée « ${p.title} » est devenue une mission ! +5 pts`)}}UI.fromIdea=null}closeSheet();UI.pole=x.pole;render();toast('Mission ajoutée à la banque')},
  editT(id){const t=S.tpl.find(x=>x.id===id);if(!t)return;sheet(`<h2>Modifier la mission</h2>${tplForm(t.pole,t)}<button class="btn gold full big" data-a="saveEditT" data-id="${esc(id)}">Enregistrer</button><button class="btn ghost full" data-a="delT" data-id="${esc(id)}">Supprimer la mission</button><p class="demo">Les missions déjà prises gardent leurs points d'origine.</p>`)},
  saveEditT(id){const t=S.tpl.find(x=>x.id===id),x=readTpl();if(!t)return;if(!x.title)return toast('Donne un titre');if(x.delai!=='date')x.date=null;Object.assign(t,x);persist(t);closeSheet();UI.pole=t.pole;render();toast('Mission modifiée')},
  kick(id,v){const r=S.runs.find(x=>x.id===id);if(!r)return;const[u0,p]=String(v).split('|');if(p==='1'){const pen=Math.ceil(r.pts/2);gain(user(u0),-pen,'Retiré de : '+r.title);notify(u0,`Tu as été retiré de « ${r.title} » : −${pen} pts.`)}else notify(u0,`Tu as été retiré de « ${r.title} ».`);r.team=r.team.filter(i=>i!==u0);if(!r.team.length){Object.assign(r,{status:'echec',why:'retiré par un admin',pen:0})}else if(r.places>1){r.status='recrute';r.dl=null}persist(r);closeSheet();render();toast('Retiré de la mission')},
@@ -684,13 +709,14 @@ const A={
  openChest(){const c=chestInfo(me.id);if(c.avail<=0)return;const d=meDoc(),k=c.opened+1,v=chestVal(me.id,k);d.chests=k;d.chestAt=(d.chestAt||[]).concat(now());persist(d);computePoints();
   sheet(`<div class="tuto celebr"><span class="gift big">🎁</span><h2 style="padding:0">Coffre ouvert !</h2><div class="pts" style="font-size:64px;color:var(--gold2)">+${v} pts</div><p>Ils sont ajoutés à ton solde et au total de ton pôle.</p><button class="btn gold full big" data-a="close">Trop bien</button></div>`);confetti();render()},
  bm(id){UI.bm=+id;render()},
- appel(id){const e=S.events.find(x=>x.id===id),a=S.atts.find(x=>x.ev===id)||{present:Object.keys(e.rsvp||{}).filter(k=>e.rsvp[k])};
-  sheet(`<h2>Appel · ${esc(e.title)}</h2><p class="demo">Coche les jeunes présents.</p>${POLES.map(p=>{const m=S.users.filter(u=>u.pole===p.id&&u.role!=='nouveau');return m.length?`<h3>${esc(p.s)}</h3>${m.map(u=>`<label class="chk"><input type="checkbox" class="apl" value="${esc(u.id)}" ${(a.present||[]).includes(u.id)?'checked':''}> ${esc(u.name)}</label>`).join('')}`:''}).join('')}<button class="btn gold full big" data-a="saveAppel" data-id="${esc(id)}">Enregistrer l'appel</button>`)},
- saveAppel(id){const present=[...document.querySelectorAll('.apl:checked')].map(x=>x.value);let a=S.atts.find(x=>x.ev===id);if(a){a.present=present;a.at=now();persist(a)}else add('att',{id:'att_'+id,ev:id,present,at:now()});closeSheet();render();toast(`${present.length} présent(s) enregistré(s)`)},
+ appel(id){const e=S.events.find(x=>x.id===id),a=S.atts.find(x=>x.ev===id)||{present:Object.keys(e.here||{}),late:[]};
+  sheet(`<h2>Appel · ${esc(e.title)}</h2><p class="demo">Les jeunes qui ont pointé sont déjà cochés. Vérifie, et coche « retard » si besoin.</p>${POLES.map(p=>{const m=S.users.filter(u=>u.pole===p.id&&u.role!=='nouveau');return m.length?`<h3>${esc(p.s)}</h3>${m.map(u=>`<div class="row sp"><label class="chk"><input type="checkbox" class="apl" value="${esc(u.id)}" ${(a.present||[]).includes(u.id)?'checked':''}> ${esc(u.name)}${(e.here||{})[u.id]?` <small class="mute">pointé ${new Date(e.here[u.id]).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</small>`:''}</label><label class="chk"><input type="checkbox" class="alt" value="${esc(u.id)}" ${(a.late||[]).includes(u.id)?'checked':''}> retard</label></div>`).join('')}`:''}).join('')}<button class="btn gold full big" data-a="saveAppel" data-id="${esc(id)}">Confirmer les présences</button>`)},
+ saveAppel(id){const present=[...document.querySelectorAll('.apl:checked')].map(x=>x.value),late=[...document.querySelectorAll('.alt:checked')].map(x=>x.value).filter(x=>present.includes(x));let a=S.atts.find(x=>x.ev===id);if(a){a.present=present;a.late=late;a.at=now();persist(a)}else add('att',{id:'att_'+id,ev:id,present,late,at:now()});closeSheet();render();toast(`${present.length} présent(s) enregistré(s)`)},
  presBonus(mk){if(S.atts.some(a=>a.bonus===mk))return;const evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)),att=S.atts.filter(a=>a.ev&&evs.some(e=>e.id===a.ev));const js=S.users.filter(u=>u.jeune&&u.role!=='nouveau'&&att.length&&att.every(a=>(a.present||[]).includes(u.id)));
   js.forEach(u=>{gain(u,10,'Présent tous les samedis du mois');notify(u.id,'+10 pts : présent à tous les samedis du mois 🧱')});add('att',{id:'attbonus_'+mk,bonus:mk,at:now()});render();toast(`+10 pour ${js.length} jeune(s)`)},
  copyBilan(off){UI.bm=+off;const el=document.createElement('div');el.innerHTML=vBilan();const txt=[...el.querySelectorAll('.hi,h2,.tile,.row,p')].map(x=>x.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');navigator.clipboard.writeText('Bilan HLT\n'+txt).then(()=>toast('Bilan copié : colle-le dans un mail ou un doc'),()=>toast('Copie impossible'))},
- sale(id){PROOF={id,sale:true};const r=S.runs.find(x=>x.id===id);sheet(`<h2>Déclarer une vente</h2><p><b>${esc(r.title)}</b> · ${goalDone(r)}/${r.goal}</p><p class="ai">Preuve : à qui tu as vendu (prénom), la taille, et une photo du paiement ou de la personne avec le maillot si possible.</p>
+ solo(v,_,b){b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));$('#pGrp').hidden=v!=='1'},
+ sale(id){PROOF={id,sale:true};const r=S.runs.find(x=>x.id===id);if(!r)return toast('Actualise la page');sheet(`<h2>Déclarer une vente</h2><p><b>${esc(r.title)}</b> · ${goalDone(r)}/${r.goal}</p><p class="ai">Preuve : à qui tu as vendu (prénom), la taille, et une photo du paiement ou de la personne avec le maillot si possible.</p>
   <label class="f">Photo (facultatif)<input type="file" id="proofImg" accept="image/*"></label><div id="proofPrev"></div><label class="f">Détails<textarea id="pText" rows="3" maxlength="300" placeholder="Ex. : vendu à Karim, taille M, payé en espèces"></textarea></label><button class="btn gold full big" data-a="sendSale" data-id="${esc(id)}">Envoyer</button>`)},
  async sendSale(id,_,b){const r=S.runs.find(x=>x.id===id),text=val('pText');if(!text&&!PROOF.img)return toast('Écris à qui tu as vendu');b.disabled=true;let imgId=null;if(PROOF.img)imgId=await putImg(PROOF.img);
   const f=await fresh(id)||r;f.sales=f.sales||[];f.sales.push({id:uid(),at:now(),status:'attente',proof:{imgId,text}});await persist(f);notify('admins',`Vente déclarée par ${me.name} : « ${f.title} »`);closeSheet();render();toast('Vente envoyée pour validation')},
@@ -702,7 +728,10 @@ const A={
  rsvp(id,v){const e=S.events.find(x=>x.id===id);if(!e)return;e.rsvp=e.rsvp||{};e.rsvp[me.id]=v==='1';const o={id:'rsvp_'+id+'_'+me.id,k:'rsvp',ev:id,uid:me.id,v:v==='1'};const i=S.rsvps.findIndex(x=>x.id===o.id);if(i>=0)S.rsvps[i]=o;else S.rsvps.push(o);persist(o);render()},
  newE(){sheet(`<h2>Nouvel événement</h2><label class="f">Titre<input id="eT"></label><div class="g2"><label class="f">Date<input id="eD" type="date" value="${dayOff(7)}"></label><label class="f">Heure<input id="eH" type="time" value="14:00"></label></div><label class="f">Lieu<input id="eL"></label><label class="f">Infos<textarea id="eX" rows="2"></textarea></label><button class="btn gold full big" data-a="saveE">Ajouter à l'agenda</button>`)},
  saveE(){const t=val('eT');if(!t)return toast('Donne un titre');add('event',{title:t,date:val('eD')||dayOff(7),time:val('eH')||'14:00',place:val('eL')||'À préciser',desc:val('eX')}).rsvp={};closeSheet();render()},
- delE(id){const e=S.events.find(x=>x.id===id);if(e)removeDoc(e);render()},
+ here(id){const e=S.events.find(x=>x.id===id);if(!e)return;const t=now();e.rsvp=e.rsvp||{};e.rsvp[me.id]=true;e.here=e.here||{};e.here[me.id]=t;const o={id:'rsvp_'+id+'_'+me.id,k:'rsvp',ev:id,uid:me.id,v:true,here:t};const i=S.rsvps.findIndex(x=>x.id===o.id);if(i>=0)S.rsvps[i]=o;else S.rsvps.push(o);persist(o);render();toast('Pointé ! Un admin confirmera en fin de journée')},
+ editE(id){const e=S.events.find(x=>x.id===id);if(!e)return;sheet(`<h2>Modifier l'événement</h2><label class="f">Titre<input id="eT" value="${esc(e.title)}"></label><div class="g2"><label class="f">Date<input id="eD" type="date" value="${esc(e.date)}"></label><label class="f">Heure<input id="eH" type="time" value="${esc(e.time)}"></label></div><label class="f">Lieu<input id="eL" value="${esc(e.place)}"></label><label class="f">Programme / infos<textarea id="eX" rows="4" placeholder="Ce qu'on fait ce samedi">${esc(e.desc||'')}</textarea></label><button class="btn gold full big" data-a="saveEE" data-id="${esc(id)}">Enregistrer</button>${isAdmin()?`<button class="btn ghost full" style="margin-top:8px" data-a="delE" data-id="${esc(id)}">${e.weekly?'Annuler ce samedi':'Supprimer'}</button>`:''}`)},
+ saveEE(id){const e=S.events.find(x=>x.id===id);if(!e)return;e.title=val('eT')||e.title;e.date=val('eD')||e.date;e.time=val('eH')||e.time;e.place=val('eL')||'À préciser';e.desc=val('eX');const {rsvp,here,...d}=e;persist(d);closeSheet();render();toast('Événement mis à jour')},
+ delE(id){const e=S.events.find(x=>x.id===id);if(e){if(e.weekly){e.off=1;const {rsvp,here,...d}=e;persist(d)}else removeDoc(e)}closeSheet();render()},
  newP(){POSTIMG=null;A.pk.kind='idee';sheet(`<h2>Publier</h2><div class="seg"><button class="on" data-a="pk" data-id="idee" id="pkI">Une idée de projet</button><button data-a="pk" data-id="actu" id="pkA">Une actu</button></div><label class="f">Titre<input id="pT" maxlength="90"></label><label class="f">Texte<textarea id="pX" rows="4" maxlength="800"></textarea></label><label class="f">Photo (facultatif)<input type="file" id="postImg" accept="image/*"></label><div id="postPrev"></div><button class="btn gold full big" data-a="saveP">Publier</button>`)},
  pk(id){A.pk.kind=id;$('#pkI').classList.toggle('on',id==='idee');$('#pkA').classList.toggle('on',id==='actu')},
  async saveP(_,__,b){const t=val('pT');if(!t)return toast('Donne un titre');const k=A.pk.kind||'idee';b.disabled=true;b.textContent='Envoi…';let imgId=null;if(POSTIMG){imgId=await putImg(POSTIMG)}
@@ -713,7 +742,11 @@ const A={
  flag(id){const p=S.posts.find(x=>x.id===id);p.flag=true;persist(p);notify('admins','Un post du Journal a été signalé.');render();toast('Merci, un admin va regarder')},
  unflag(id){const p=S.posts.find(x=>x.id===id);p.flag=false;persist(p);render()},
  delP(id){const p=S.posts.find(x=>x.id===id);if(p)removeDoc(p);render()},
- toMission(id){const p=S.posts.find(x=>x.id===id);A.newT(p.pole,null,null,{title:p.title})},
+ toMission(id){const p=S.posts.find(x=>x.id===id);UI.fromIdea=p.id;A.newT(p.pole,null,null,{title:p.title})},
+ ideaM(){UI.tab='journal';render();A.newP();toast('Décris ton idée : un admin peut la transformer en mission')},
+ bug(){sheet(`<h2>Un bug ou une idée ?</h2><div class="seg"><button class="on" type="button" data-a="bugK" data-id="bug">🐞 Un bug</button><button type="button" data-a="bugK" data-id="idee">💡 Une idée pour l'appli</button></div><label class="f">Explique-nous<textarea id="bugT" rows="4" maxlength="500" placeholder="Ce qui ne marche pas, ou ce que tu aimerais"></textarea></label><button class="btn gold full big" data-a="sendBug">Envoyer aux admins</button>`);UI.bugK='bug'},
+ bugK(k,_,b){UI.bugK=k;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))},
+ sendBug(){const t=val('bugT');if(!t)return toast('Écris ton message');notify('admins',`${UI.bugK==='idee'?'💡 Idée pour l\'appli':'🐞 Bug'} (${me.name}) : ${t}`);closeSheet();toast('Merci ! Les admins ont reçu ton message')},
  buy(id){const it=S.shop.find(i=>i.id===id);if(!it||me.points<it.p)return;add('req',{item:id,who:me.id,p:+it.p,status:'attente',at:now()});computePoints();notify('admins',`${me.name} veut échanger : ${it.n}`);render();toast('Demande envoyée : un admin te remet la récompense')},
  valQ(id){const r=S.reqs.find(x=>x.id===id),it=S.shop.find(i=>i.id===r.item);r.status='remise';persist(r);if(it){if(it.stock!=null){it.stock=Math.max(0,it.stock-1);persist(it)}if(it.cost)add('tx',{kind:'depense',label:'Boutique HLT — '+it.n,amount:it.cost,date:today(),cat:'Récompenses',pole:user(r.who)?.pole||''})}notify(r.who,`Récompense remise : ${it?.n||''}`);render()},
  refQ(id){const r=S.reqs.find(x=>x.id===id);r.status='refusee';persist(r);computePoints();notify(r.who,'Échange refusé, tes points sont rendus.');render()},
@@ -738,6 +771,174 @@ const A={
  txDel(id){if(A.txDel.armed!==id){A.txDel.armed=id;return toast('Appuie encore une fois pour supprimer')}A.txDel.armed=null;const t=S.tx.find(x=>x.id===id);if(t)removeDoc(t);closeSheet();render()},
  copy(){const T=S.tx,rec=T.filter(t=>t.kind==='recette').reduce((a,t)=>a+t.amount,0),dep=T.filter(t=>t.kind==='depense').reduce((a,t)=>a+t.amount,0);const txt=[`Récap budget HLT — ${new Date().toLocaleDateString('fr-FR')}`,`Entrées : ${eur(rec)}`,`Dépenses : ${eur(dep)}`,`Reste : ${eur(rec-dep)}`,'',...cats().map(c=>`${c.n} : ${eur(T.filter(t=>t.kind==='depense'&&t.cat===c.n).reduce((a,t)=>a+t.amount,0))} / ${eur(c.lim)}`)].join('\n');navigator.clipboard.writeText(txt).then(()=>toast('Récap copié'),()=>toast('Copie impossible sur cet appareil'))}
 };
+
+
+/* ===================== JEUX ===================== */
+const UC_PAIRS=[['Pizza','Burger'],['Chat','Chien'],['Instagram','Snapchat'],['Plage','Piscine'],['Foot','Basket'],['Coca','Fanta'],['Rap','RnB'],['Netflix','YouTube'],['Train','Métro'],['Kebab','Tacos'],['Croissant','Pain au chocolat'],['Avion','Hélicoptère'],['Été','Printemps'],['Lion','Tigre'],['Guitare','Piano'],['PlayStation','Xbox'],['iPhone','Samsung'],['Professeur','Directeur'],['Cinéma','Théâtre'],['Ketchup','Mayonnaise'],['Paris','Marseille'],['Pluie','Neige'],['Mariage','Anniversaire'],['Police','Pompier'],['Lune','Soleil'],['Café','Thé'],['Banane','Pomme'],['Livre','Cahier'],['Vélo','Trottinette'],['Docteur','Infirmier'],['Glace','Sorbet'],['TikTok','Reels'],['Bus','Tram'],['Fraise','Cerise'],['Requin','Dauphin'],['Château','Palais'],['Montagne','Colline'],['Chocolat','Caramel'],['Noël','Nouvel An'],['Frites','Chips'],['Boxe','Judo'],['Sac à dos','Valise'],['Bougie','Lampe'],['Oreiller','Couverture'],['Hôtel','Camping'],['Ballon','Balle'],['Pâtes','Riz'],['Miroir','Fenêtre'],['Clown','Magicien'],['Pirate','Viking']];
+const TABOO=[['Pizza',['Italie','Fromage','Four','Pâte','Livraison']],['Football',['Ballon','But','Match','Mbappé','Équipe']],['Plage',['Sable','Mer','Soleil','Été','Serviette']],['Téléphone',['Appeler','Portable','Écran','Message','iPhone']],['École',['Prof','Classe','Élève','Cours','Collège']],['Anniversaire',['Gâteau','Bougies','Cadeau','Âge','Fête']],['Noël',['Sapin','Cadeau','Décembre','Père','Neige']],['Chien',['Aboyer','Animal','Os','Chat','Niche']],['Cinéma',['Film','Écran','Pop-corn','Salle','Ticket']],['Police',['Voiture','Gendarme','Arrêter','Sirène','Uniforme']],['TikTok',['Vidéo','Danse','Application','Trend','Abonnés']],['Hôpital',['Malade','Docteur','Infirmier','Lit','Urgences']],['Avion',['Voler','Aéroport','Pilote','Ciel','Voyage']],['Kebab',['Viande','Sauce','Frites','Pain','Grec']],['Musique',['Chanson','Écouter','Rap','Son','Chanteur']],['Pluie',['Eau','Parapluie','Mouillé','Nuage','Météo']],['Boxe',['Gants','Ring','Coup','Combat','Poing']],['Mariage',['Robe','Bague','Mari','Femme','Fête']],['Bus',['Chauffeur','Arrêt','Ticket','Transport','Ligne']],['Banane',['Jaune','Fruit','Singe','Peler','Éplucher']],['Glace',['Froid','Cornet','Vanille','Chocolat','Été']],['Paris',['Tour Eiffel','Capitale','France','Ville','Seine']],['Professeur',['École','Élève','Cours','Enseigner','Classe']],['Coiffeur',['Cheveux','Couper','Ciseaux','Salon','Barbe']],['Pompier',['Feu','Camion','Incendie','Rouge','Sauver']],['Cuisine',['Manger','Cuisinier','Plat','Four','Recette']],['Snapchat',['Photo','Fantôme','Flamme','Application','Story']],['Lune',['Nuit','Ciel','Étoile','Croissant','Pleine']],['Vacances',['Été','Partir','Repos','Voyage','École']],['Basket',['Ballon','Panier','NBA','Dribble','Chaussure']],['Requin',['Mer','Dents','Poisson','Dangereux','Nager']],['Argent',['Euro','Billet','Payer','Banque','Riche']],['Dormir',['Lit','Nuit','Sommeil','Fatigué','Rêve']],['Chocolat',['Noir','Lait','Sucré','Gâteau','Cacao']],['Voiture',['Rouler','Conduire','Permis','Roues','Moteur']],['Pirate',['Bateau','Trésor','Mer','Capitaine','Crochet']],['Ordinateur',['Écran','Clavier','Souris','Internet','PC']],['Neige',['Blanc','Froid','Hiver','Ski','Bonhomme']],['Magicien',['Tour','Baguette','Chapeau','Lapin','Magie']],['Frites',['Pomme de terre','Ketchup','McDo','Huile','Belgique']],['Piscine',['Nager','Eau','Maillot','Plonger','Bassin']],['Fantôme',['Peur','Drap','Mort','Halloween','Hanté']],['Montagne',['Ski','Haut','Neige','Sommet','Grimper']],['Selfie',['Photo','Téléphone','Soi','Instagram','Pose']],['Chanteur',['Chanson','Micro','Concert','Voix','Musique']],['Train',['Gare','Rails','SNCF','Wagon','Voyage']],['Docteur',['Malade','Médecin','Hôpital','Ordonnance','Soigner']],['Gâteau',['Anniversaire','Sucré','Four','Chocolat','Part']],['Hiver',['Froid','Neige','Saison','Décembre','Manteau']],['Jeu vidéo',['Console','Manette','PlayStation','Jouer','Fortnite']]];
+const BAC_CATS=['Prénom','Pays ou ville','Animal','Métier','Marque','Rappeur ou chanteur'];
+const GT={uc:{n:'Undercover / Mister White',e:'🕵️',min:3,d:'Chacun a un mot secret, sauf les intrus. Décrivez-le à tour de rôle et votez pour éliminer les intrus.'},
+ lg:{n:'Loup-garou',e:'🐺',min:5,d:'Le créateur est le meneur. Les loups choisissent une victime la nuit, le village vote le jour.'},
+ bac:{n:'Petit bac',e:'✍️',min:2,d:'Une lettre tombe, remplis les catégories le plus vite possible. Réponse unique = 10 pts, en double = 5 pts.'},
+ taboo:{n:'Mot interdit',e:'🤐',min:4,d:'Fais deviner le mot à ton équipe sans dire les mots interdits. 60 secondes par tour.'}};
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const gNow=()=>UI.game&&S.games.find(g=>g.id===UI.game);
+const gActs=(g,t,r)=>S.gacts.filter(a=>a.g===g.id&&a.t===t&&(r==null||a.r===r));
+const gPlayers=g=>{const seen={};return gActs(g,'join').sort((a,b)=>a.at-b.at).filter(a=>!seen[a.uid]&&(seen[a.uid]=1)&&user(a.uid)).map(a=>a.uid)};
+const gTeam=(g,u)=>(gActs(g,'join').find(a=>a.uid===u)||{}).team||'A';
+const gAct=(g,t,r,v,extra={})=>{const id=`ga_${g.id}_${me.id}_${t}_${r==null?'x':r}`;const o=Object.assign({id,k:'gact',g:g.id,uid:me.id,t,r,v,at:now()},extra);const i=S.gacts.findIndex(x=>x.id===id);if(i>=0)S.gacts[i]=o;else S.gacts.push(o);persist(o);return o};
+const gSave=g=>{const i=S.games.findIndex(x=>x.id===g.id);if(i>=0)S.games[i]=g;persist(g)};
+const isHost=g=>g.host===me.id;
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+const tally=list=>{const c={};list.forEach(a=>{if(a.v)c[a.v]=(c[a.v]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])};
+const nmList=ids=>ids.map(i=>esc(nm(i))).join(', ');
+
+function vGames(){const g=gNow();if(g)return vGame(g);
+ const live=S.games.filter(x=>x.status!=='end'&&now()-x.at<6*3600000).sort((a,b)=>b.at-a.at);
+ return `<button class="btn ghost sm" data-a="tab" data-id="home">← Retour</button>
+ ${live.length?`<div class="sec"><h2>Parties en cours</h2></div><div class="list">${live.map(x=>`<button class="mc" style="--c:var(--gold)" data-a="gOpen" data-id="${esc(x.id)}"><span class="sb"></span><div><h3>${GT[x.type].e} ${esc(GT[x.type].n)}</h3><div class="tags"><span class="tag">Lancée par ${esc(nm(x.host))}</span><span class="tag t">${gPlayers(x).length} joueur${gPlayers(x).length>1?'s':''}</span><span class="tag">${x.status==='lobby'?'On attend les joueurs':'En cours'}</span></div></div></button>`).join('')}</div>`:''}
+ <div class="sec"><h2>Lancer une partie</h2></div><div class="list">${Object.entries(GT).map(([k,t])=>`<article class="card"><h3>${t.e} ${esc(t.n)}</h3><p class="mute">${esc(t.d)}</p><p class="demo">Minimum ${t.min} joueurs.</p><button class="btn gold" data-a="gNew" data-id="${k}">Créer une partie</button></article>`).join('')}</div>`}
+
+function gHead(g){const T=GT[g.type];return `<div class="row sp"><button class="btn ghost sm" data-a="gBack">← Jeux</button>${isHost(g)||isAdmin()?`<button class="btn ghost sm" data-a="gEnd">Terminer la partie</button>`:''}</div><h2 style="margin:10px 0 4px">${T.e} ${esc(T.n)}</h2>`}
+
+function gLobby(g){const ps=gPlayers(g),inG=ps.includes(me.id),T=GT[g.type];
+ const join=g.type==='lg'&&isHost(g)?'<p class="note">Tu es le meneur : tu ne joues pas, tu guides la partie.</p>':inG?`<p class="note">Tu es dans la partie ✓</p>${g.type==='taboo'?`<div class="seg"><button class="${gTeam(g,me.id)==='A'?'on':''}" data-a="gJoin" data-id="A">Équipe 1</button><button class="${gTeam(g,me.id)==='B'?'on':''}" data-a="gJoin" data-id="B">Équipe 2</button></div>`:''}`:`<button class="btn gold full big" data-a="gJoin">Rejoindre la partie</button>`;
+ const list=g.type==='taboo'?['A','B'].map(t=>`<p><b>Équipe ${t==='A'?1:2} :</b> ${nmList(ps.filter(u=>gTeam(g,u)===t))||'—'}</p>`).join(''):`<p>${nmList(ps)||'Personne pour le moment.'}</p>`;
+ return `${gHead(g)}<p class="mute">${esc(T.d)}</p>${join}<section class="card"><h3>Joueurs (${ps.length})</h3>${list}</section>
+ ${isHost(g)?`${g.type==='uc'?`<label class="chk"><input type="checkbox" id="gWhite" ${g.opts&&g.opts.white===false?'':'checked'}> Avec Mister White (à partir de 5 joueurs)</label>`:''}<button class="btn gold full big" data-a="gStart" ${ps.length<T.min?'disabled':''}>Lancer la partie</button>${ps.length<T.min?`<p class="demo">Il faut au moins ${T.min} joueurs.</p>`:''}`:'<p class="demo">Le créateur lance la partie quand tout le monde est là.</p>'}`}
+
+function vGame(g){if(g.status==='lobby')return gLobby(g);return ({uc:vUC,lg:vLG,bac:vBac,taboo:vTaboo}[g.type])(g)}
+
+/* ---------- Undercover ---------- */
+function ucStart(g,ps){const n=ps.length,white=n>=5&&!(g.opts&&g.opts.white===false);const nU=n<=5?1:n<=9?2:3;const sh=shuf(ps),roles={};
+ sh.forEach((u,i)=>roles[u]=i<nU?'u':(white&&i===nU)?'w':'c');let pair=UC_PAIRS[Math.floor(Math.random()*UC_PAIRS.length)];if(Math.random()<.5)pair=[pair[1],pair[0]];
+ let order=shuf(ps);if(roles[order[0]]==='w'&&order.length>1)[order[0],order[1]]=[order[1],order[0]];
+ return {roles,words:{c:pair[0],u:pair[1]},order,out:[],round:1,phase:'talk',last:null,winner:null}}
+const RN={c:'Civil',u:'Undercover',w:'Mister White'};
+function ucWin(s){const al=s.order.filter(u=>!s.out.includes(u)),imp=al.filter(u=>s.roles[u]!=='c').length,civ=al.length-imp;if(!imp)return 'c';if(imp>=civ)return 'imp';return null}
+function vUC(g){const s=g.state,r=s.roles[me.id],alive=s.order.filter(u=>!s.out.includes(u)),dead=s.out.includes(me.id);
+ const myCard=r?`<section class="hero" style="text-align:center">${r==='w'?'<p class="hi">Tu es</p><div class="bp" style="font-size:44px">Mister White 🤫</div><small>Tu n\'as pas de mot : écoute et bluffe !</small>':`<p class="hi">Ton mot</p><div class="bp gsec" data-a="gPeek" style="font-size:48px;cursor:pointer">${UI.peek?esc(s.words[r]):'••••••'}</div><small>${UI.peek?'Appuie pour cacher':'Appuie pour voir (cache ton écran !)'}</small>`}</section>`:'<p class="note">Tu regardes la partie.</p>';
+ const ord=`<section class="card"><h3>Ordre de parole</h3>${s.order.map((u,i)=>`<p style="${s.out.includes(u)?'text-decoration:line-through;opacity:.5':''}">${i+1}. ${esc(nm(u))}${s.out.includes(u)?` · ${RN[s.roles[u]]}`:''}</p>`).join('')}</section>`;
+ if(s.winner){return `${gHead(g)}<section class="hero" style="text-align:center"><div class="bp" style="font-size:40px">${s.winner==='c'?'Les civils gagnent 🎉':s.winner==='w'?'Mister White gagne 🤫':'Les intrus gagnent 😈'}</div><p>Mot des civils : <b>${esc(s.words.c)}</b> · Mot undercover : <b>${esc(s.words.u)}</b></p></section>
+  <section class="card">${s.order.map(u=>`<p><b>${esc(nm(u))}</b> : ${RN[s.roles[u]]}</p>`).join('')}</section>${isHost(g)?'<button class="btn gold full big" data-a="gAgain">Rejouer avec les mêmes</button>':''}`}
+ let mid='';
+ if(s.last)mid+=`<p class="note"><b>${esc(nm(s.last))}</b> est éliminé(e) : c'était ${s.roles[s.last]==='c'?'un civil':s.roles[s.last]==='u'?'un undercover':'Mister White'} !</p>`;
+ if(s.phase==='white'){mid+=`<section class="card"><h3>Mister White a une chance</h3><p>${esc(nm(s.last))} doit dire le mot des civils à voix haute.</p>${isHost(g)?`<div class="row"><button class="btn ok" data-a="ucWhite" data-id="1">Il a trouvé</button><button class="btn ghost" data-a="ucWhite" data-id="0">Raté</button></div>`:''}</section>`}
+ else if(s.phase==='talk'){mid+=`<section class="card"><h3>Tour ${s.round} : on parle</h3><p>Chacun dit <b>un mot</b> pour décrire son mot secret, dans l'ordre. Puis on vote.</p>${isHost(g)?'<button class="btn gold full" data-a="ucVote">Passer au vote</button>':''}</section>`}
+ else if(s.phase==='vote'){const vs=gActs(g,'vote',s.round).filter(a=>alive.includes(a.uid)),mine=vs.find(a=>a.uid===me.id),t=tally(vs);
+  mid+=`<section class="card"><h3>Vote · tour ${s.round}</h3><p class="mute">${vs.length}/${alive.length} ont voté</p>${r&&!dead?`<p>Qui est l'intrus ?</p><div class="chips">${alive.filter(u=>u!==me.id).map(u=>`<button class="chip ${mine&&mine.v===u?'on':''}" data-a="gVote" data-id="${esc(u)}">${esc(nm(u))}</button>`).join('')}</div>`:''}
+  ${isHost(g)?`<h3 style="margin-top:12px">Résultats (toi seul les vois)</h3>${t.map(([u,c])=>`<div class="row sp"><span>${esc(nm(u))} : ${c} vote${c>1?'s':''}</span><button class="btn red sm" data-a="ucOut" data-id="${esc(u)}">Éliminer</button></div>`).join('')||'<p class="mute">Pas encore de vote.</p>'}`:''}</section>`}
+ return `${gHead(g)}${dead?'<p class="note">Tu es éliminé(e) : regarde la suite sans rien dire 🤐</p>':''}${myCard}${mid}${ord}`}
+
+/* ---------- Loup-garou ---------- */
+const LGN={loup:'Loup-garou 🐺',voyante:'Voyante 🔮',sorciere:'Sorcière 🧪',villageois:'Villageois 🧑‍🌾'};
+function lgStart(g,ps){const n=ps.length,nL=n<=7?1:n<=11?2:n<=15?3:4,sh=shuf(ps),roles={};sh.forEach((u,i)=>roles[u]=i<nL?'loup':i===nL?'voyante':(i===nL+1&&n>=7)?'sorciere':'villageois');
+ return {roles,alive:[...ps],night:1,phase:'nuit',pot:{save:true,kill:true},news:'',winner:null}}
+function lgWin(s){const w=s.alive.filter(u=>s.roles[u]==='loup').length;if(!w)return 'village';if(w>=s.alive.length-w)return 'loups';return null}
+function lgTarget(g,s){const t=tally(gActs(g,'wolf',s.night).filter(a=>s.alive.includes(a.uid)&&s.roles[a.uid]==='loup'));return t.length?t[0][0]:null}
+function vLG(g){const s=g.state,r=s.roles[me.id],alive=s.alive.includes(me.id),host=isHost(g);
+ if(s.winner)return `${gHead(g)}<section class="hero" style="text-align:center"><div class="bp" style="font-size:40px">${s.winner==='loups'?'Les loups gagnent 🐺':'Le village gagne 🎉'}</div></section><section class="card">${Object.keys(s.roles).map(u=>`<p><b>${esc(nm(u))}</b> : ${LGN[s.roles[u]]}</p>`).join('')}</section>${host?'<button class="btn gold full big" data-a="gAgain">Rejouer avec les mêmes</button>':''}`;
+ let out=gHead(g);
+ if(s.news)out+=`<p class="note">${esc(s.news)}</p>`;
+ if(host){const ws=Object.keys(s.roles).filter(u=>s.roles[u]==='loup'&&s.alive.includes(u)),tg=lgTarget(g,s),seer=Object.keys(s.roles).find(u=>s.roles[u]==='voyante'),wit=Object.keys(s.roles).find(u=>s.roles[u]==='sorciere');
+  out+=`<section class="card"><h3>${s.phase==='nuit'?`🌙 Nuit ${s.night}`:`☀️ Jour ${s.night}`} · tu es le meneur</h3>`;
+  if(s.phase==='nuit')out+=`<p>Dis : « Le village s'endort… » Chacun joue sur son téléphone (les villageois font semblant).</p>
+   <p>🐺 Loups : ${tg?`visent <b>${esc(nm(tg))}</b>`:'pas encore choisi'}</p>
+   ${seer&&s.alive.includes(seer)?`<p>🔮 Voyante : ${gActs(g,'seer',s.night).some(a=>a.uid===seer)?'a regardé ✓':'pas encore'}</p>`:''}
+   ${wit&&s.alive.includes(wit)?`<p>🧪 Sorcière : ${gActs(g,'witch',s.night).some(a=>a.uid===wit)?'a joué ✓':'pas encore'}</p>`:''}
+   <button class="btn gold full big" data-a="lgDay">Lever le jour</button>`;
+  else{const vs=gActs(g,'day',s.night).filter(a=>s.alive.includes(a.uid)),t=tally(vs);out+=`<p>Le village débat puis vote sur les téléphones. ${vs.length}/${s.alive.length} votes.</p>${t.map(([u,c])=>`<div class="row sp"><span>${esc(nm(u))} : ${c}</span><button class="btn red sm" data-a="lgOut" data-id="${esc(u)}">Éliminer</button></div>`).join('')}<button class="btn ghost full" style="margin-top:8px" data-a="lgOut" data-id="">Personne n'est éliminé</button>`}
+  out+=`</section><section class="card"><h3>Rôles (secret)</h3>${Object.keys(s.roles).map(u=>`<p style="${s.alive.includes(u)?'':'text-decoration:line-through;opacity:.5'}">${esc(nm(u))} : ${LGN[s.roles[u]]}</p>`).join('')}</section>`;return out}
+ if(!r)return out+'<p class="note">Tu regardes la partie.</p>';
+ out+=`<section class="hero" style="text-align:center"><p class="hi">Ton rôle</p><div class="bp gsec" data-a="gPeek" style="font-size:38px;cursor:pointer">${UI.peek?LGN[r]:'••••••'}</div><small>${UI.peek?'Appuie pour cacher':'Appuie pour voir (cache ton écran !)'}</small></section>`;
+ if(!alive)return out+'<p class="note">Tu es mort(e) 💀 Chut, regarde la suite.</p>';
+ const others=s.alive.filter(u=>u!==me.id);
+ if(s.phase==='nuit'){const key=r==='loup'?'wolf':r==='voyante'?'seer':r==='sorciere'?'witch':'fake',mine=gActs(g,key,s.night).find(a=>a.uid===me.id);
+  out+=`<section class="card"><h3>🌙 Nuit ${s.night}</h3>`;
+  if(r==='loup'){const mates=Object.keys(s.roles).filter(u=>s.roles[u]==='loup'&&u!==me.id);out+=`<p>${mates.length?`Tes complices : <b>${nmList(mates)}</b>`:'Tu es le seul loup.'}</p><p>Qui dévorer ?</p><div class="chips">${others.filter(u=>s.roles[u]!=='loup').map(u=>{const n=gActs(g,'wolf',s.night).filter(a=>a.v===u&&s.roles[a.uid]==='loup').length;return `<button class="chip ${mine&&mine.v===u?'on':''}" data-a="lgAct" data-id="${esc(u)}" data-v="wolf">${esc(nm(u))}${n?` (${n})`:''}</button>`}).join('')}</div>`}
+  else if(r==='voyante'){out+=mine?`<p>🔮 ${esc(nm(mine.v))} est <b>${LGN[s.roles[mine.v]]}</b></p>`:`<p>De qui veux-tu voir le rôle ?</p><div class="chips">${others.map(u=>`<button class="chip" data-a="lgAct" data-id="${esc(u)}" data-v="seer">${esc(nm(u))}</button>`).join('')}</div>`}
+  else if(r==='sorciere'){const tg=lgTarget(g,s);out+=mine?'<p>Tu as joué ✓</p>':`<p>${tg?`Les loups visent <b>${esc(nm(tg))}</b>.`:'Les loups n\'ont pas encore choisi…'}</p>${s.pot.save&&tg?`<button class="btn ok full" data-a="lgWitch" data-id="save">Sauver ${esc(nm(tg))} (potion de vie)</button>`:''}${s.pot.kill?`<p style="margin-top:8px">Ou empoisonner quelqu'un :</p><div class="chips">${others.map(u=>`<button class="chip" data-a="lgWitch" data-id="kill" data-v="${esc(u)}">${esc(nm(u))}</button>`).join('')}</div>`:''}<button class="btn ghost full" style="margin-top:8px" data-a="lgWitch" data-id="rien">Ne rien faire</button>`}
+  else out+=`<p>Tu dors 😴 Pour que personne ne devine ton rôle, choisis quelqu'un que tu soupçonnes :</p><div class="chips">${others.map(u=>`<button class="chip ${mine&&mine.v===u?'on':''}" data-a="lgAct" data-id="${esc(u)}" data-v="fake">${esc(nm(u))}</button>`).join('')}</div>`;
+  return out+'</section>'}
+ const mine=gActs(g,'day',s.night).find(a=>a.uid===me.id);
+ return out+`<section class="card"><h3>☀️ Vote du village</h3><p>Qui est un loup ?</p><div class="chips">${others.map(u=>`<button class="chip ${mine&&mine.v===u?'on':''}" data-a="lgAct" data-id="${esc(u)}" data-v="day">${esc(nm(u))}</button>`).join('')}</div></section>`}
+
+/* ---------- Petit bac ---------- */
+const LETTERS='ABCDEFGHIJLMNOPRST';
+function bacScore(g,round){const s=g.state,subs=gActs(g,'bac',round),res={};subs.forEach(a=>res[a.uid]=0);const L=gnorm((s.letters||{})[round]||s.letter);
+ BAC_CATS.forEach((c,ci)=>{const cnt={};subs.forEach(a=>{const v=gnorm((a.v||[])[ci]);if(v&&v[0]===L&&!(s.rej||{})[`${round}_${a.uid}_${ci}`])cnt[v]=(cnt[v]||0)+1});
+  subs.forEach(a=>{const v=gnorm((a.v||[])[ci]);if(v&&v[0]===L&&!(s.rej||{})[`${round}_${a.uid}_${ci}`])res[a.uid]+=cnt[v]>1?5:10})});return res}
+function vBac(g){const s=g.state,ps=gPlayers(g),inG=ps.includes(me.id),sub=gActs(g,'bac',s.round).find(a=>a.uid===me.id),host=isHost(g);
+ const tot={};for(let r=1;r<=s.round;r++){if(r===s.round&&s.phase!=='score')break;const sc=bacScore(g,r);Object.entries(sc).forEach(([u,v])=>tot[u]=(tot[u]||0)+v)}
+ const board=`<section class="card"><h3>Classement</h3>${Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([u,v],i)=>`<p>${i+1}. ${esc(nm(u))} · <b>${v} pts</b></p>`).join('')||'<p class="mute">Après la première manche.</p>'}</section>`;
+ let out=gHead(g)+`<section class="hero" style="text-align:center"><p class="hi">Manche ${s.round} · la lettre est</p><div class="bp" style="font-size:72px">${esc(s.letter)}</div>${s.phase==='write'&&s.stopAt?`<p>STOP ! Fin dans <b id="gtimer" data-end="${s.stopAt}">…</b></p>`:''}</section>`;
+ if(s.phase==='write'){
+  if(inG&&!sub)out+=`<section class="card">${BAC_CATS.map((c,i)=>`<label class="f">${esc(c)}<input id="bac_${i}" autocomplete="off" placeholder="${esc(s.letter)}…"></label>`).join('')}<div class="row"><button class="btn gold" data-a="bacSend">Envoyer</button><button class="btn red" data-a="bacStop">STOP !</button></div><p class="demo">STOP envoie tes réponses et laisse 10 secondes aux autres.</p></section>`;
+  else if(sub)out+='<p class="note">Réponses envoyées ✓ On attend les autres.</p>';
+  out+=`<p class="mute">${gActs(g,'bac',s.round).length}/${ps.length} ont envoyé</p>${host?'<button class="btn gold full" data-a="bacScore">Voir les résultats</button>':''}`}
+ else{const sc=bacScore(g,s.round),subs=gActs(g,'bac',s.round);
+  out+=`<section class="card"><h3>Résultats de la manche</h3>${Object.entries(sc).sort((a,b)=>b[1]-a[1]).map(([u,v])=>`<p><b>${esc(nm(u))}</b> +${v}</p>`).join('')}</section>
+  ${BAC_CATS.map((c,ci)=>`<details class="card"><summary><b>${esc(c)}</b></summary>${subs.map(a=>{const k=`${s.round}_${a.uid}_${ci}`,v=(a.v||[])[ci]||'',rj=(s.rej||{})[k];return `<p>${esc(nm(a.uid))} : ${host&&v?`<button class="chip ${rj?'':'on'}" data-a="bacRej" data-id="${esc(k)}">${esc(v)}${rj?' ✗':''}</button>`:`<span style="${rj?'text-decoration:line-through':''}">${esc(v)||'—'}</span>`}</p>`}).join('')}</details>`).join('')}
+  ${host?'<p class="demo">Appuie sur une réponse pour la refuser (ou la réaccepter).</p><button class="btn gold full big" data-a="bacNext">Manche suivante</button>':''}`}
+ return out+board}
+
+/* ---------- Mot interdit ---------- */
+function tbSpeaker(g,turn){const ps=gPlayers(g),A=ps.filter(u=>gTeam(g,u)==='A'),B=ps.filter(u=>gTeam(g,u)==='B'),team=turn%2?'B':'A',L=team==='A'?A:B;return {team,uid:L.length?L[Math.floor(turn/2)%L.length]:null}}
+function vTaboo(g){const s=g.state,sp=tbSpeaker(g,s.turn),myT=gTeam(g,me.id),inG=gPlayers(g).includes(me.id),card=TABOO[s.deck[s.di%s.deck.length]];
+ let out=gHead(g)+`<div class="tiles"><div class="tile"><b>${s.score.A}</b><span>Équipe 1</span></div><div class="tile"><b>${s.score.B}</b><span>Équipe 2</span></div></div>`;
+ out+=`<p class="note">Tour ${s.turn+1} : <b>${esc(nm(sp.uid))}</b> fait deviner à l'équipe ${sp.team==='A'?1:2}.</p>`;
+ if(s.phase==='ready'){out+=sp.uid===me.id?'<button class="btn gold full big" data-a="tbGo">C\'est parti (60 s)</button>':'<p class="mute">On attend que le joueur lance son tour.</p>';if(isHost(g)&&sp.uid!==me.id)out+='<button class="btn ghost full" data-a="tbSkip">Passer ce joueur</button>';return out}
+ out+=`<section class="hero" style="text-align:center"><p class="hi">Temps restant</p><div class="bp" style="font-size:56px" id="gtimer" data-end="${s.endAt}">…</div></section>`;
+ const show=sp.uid===me.id||(inG&&myT!==sp.team);
+ if(show)out+=`<section class="card" style="text-align:center"><div class="bp" style="font-size:40px;color:var(--ink)">${esc(card[0])}</div><p class="mute">Interdit : ${card[1].map(esc).join(' · ')}</p></section>`;
+ else out+='<section class="card" style="text-align:center"><h3>Devine ! 🗣️</h3><p>Écoute bien et crie la réponse.</p></section>';
+ if(sp.uid===me.id)out+=`<div class="row"><button class="btn ok big" style="flex:1" data-a="tbRes" data-id="ok">Trouvé ✓</button><button class="btn ghost big" style="flex:1" data-a="tbRes" data-id="pass">Passer</button></div>`;
+ else if(inG&&myT!==sp.team)out+='<button class="btn red full big" data-a="tbRes" data-id="buzz">Il a dit un mot interdit ! ✗</button>';
+ return out}
+
+/* ---------- actions ---------- */
+let GTICK=null;
+function gTick(){clearInterval(GTICK);GTICK=setInterval(()=>{if(UI.tab!=='games'){clearInterval(GTICK);return}const el=document.getElementById('gtimer');if(el){const left=Math.max(0,Math.ceil((+el.dataset.end-now())/1000));el.textContent=left+' s'}
+ const g=gNow();if(!g||g.status!=='play')return;const s=g.state;
+ if(g.type==='bac'&&s.phase==='write'&&s.stopAt&&now()>s.stopAt&&gPlayers(g).includes(me.id)&&!gActs(g,'bac',s.round).some(a=>a.uid===me.id))A.bacSend();
+ if(g.type==='taboo'&&s.phase==='play'&&now()>s.endAt&&(tbSpeaker(g,s.turn).uid===me.id||(isHost(g)&&now()>s.endAt+4000)))tbNext(g)},500)}
+async function tbNext(g){const f=await fresh(g.id)||g;const s=f.state;if(s.phase!=='play'||now()<=s.endAt)return;s.phase='ready';s.turn++;s.di++;gSave(f);render()}
+async function gLive(id){const f=await fresh(id);if(!f)return null;return f}
+Object.assign(A,{
+ gNew(type){const g=add('game',{type,host:me.id,status:'lobby',at:now(),opts:{},state:{}});UI.game=g.id;UI.peek=false;if(type!=='lg')gAct(g,'join',null,null,{team:'A'});render()},
+ gOpen(id){UI.game=id;UI.peek=false;render()},
+ gBack(){UI.game=null;render()},
+ gJoin(team){const g=gNow();if(!g)return;const ps=gPlayers(g);if(!team&&g.type==='taboo'){const a=ps.filter(u=>gTeam(g,u)==='A').length,b=ps.length-a;team=a<=b?'A':'B'}gAct(g,'join',null,null,{team:team||'A'});render()},
+ gPeek(){UI.peek=!UI.peek;render()},
+ async gStart(){let g=gNow();if(!g)return;g=await gLive(g.id)||g;const ps=gPlayers(g);if(ps.length<GT[g.type].min)return toast(`Il faut ${GT[g.type].min} joueurs minimum`);
+  if(g.type==='uc'){g.opts={white:$('#gWhite')?$('#gWhite').checked:true};g.state=ucStart(g,ps)}
+  if(g.type==='lg')g.state=lgStart(g,ps);
+  if(g.type==='bac')g.state={round:1,letter:LETTERS[Math.floor(Math.random()*LETTERS.length)],phase:'write',stopAt:null,rej:{},letters:{}};
+  if(g.type==='taboo'){const A_=ps.filter(u=>gTeam(g,u)==='A'),B_=ps.filter(u=>gTeam(g,u)==='B');if(!A_.length||!B_.length)return toast('Il faut au moins 1 joueur dans chaque équipe');g.state={turn:0,phase:'ready',score:{A:0,B:0},deck:shuf(TABOO.map((_,i)=>i)),di:0,endAt:null}}
+  if(g.type==='bac')g.state.letters[1]=g.state.letter;
+  g.status='play';UI.peek=false;gSave(g);render()},
+ async gAgain(){let g=gNow();if(!g)return;const ps=gPlayers(g);g.state=g.type==='uc'?ucStart(g,ps):lgStart(g,ps);g.status='play';UI.peek=false;gSave(g);render()},
+ gEnd(){const g=gNow();if(!g)return;g.status='end';gSave(g);UI.game=null;render();toast('Partie terminée')},
+ gVote(u){const g=gNow();if(!g)return;gAct(g,'vote',g.state.round,u);render()},
+ ucVote(){const g=gNow();g.state.phase='vote';g.state.last=null;gSave(g);render()},
+ ucOut(u){const g=gNow(),s=g.state;if(s.out.includes(u))return;s.out.push(u);s.last=u;if(s.roles[u]==='w'){s.phase='white'}else{s.winner=ucWin(s);if(!s.winner){s.round++;s.phase='talk'}}gSave(g);render()},
+ ucWhite(v){const g=gNow(),s=g.state;if(v==='1')s.winner='w';else{s.winner=ucWin(s);if(!s.winner){s.round++;s.phase='talk'}}gSave(g);render()},
+ lgAct(u,v){const g=gNow();if(!g)return;const s=g.state;if(v==='seer'&&gActs(g,'seer',s.night).some(a=>a.uid===me.id))return;gAct(g,v,s.night,u);render()},
+ lgWitch(kind,v){const g=gNow();if(!g)return;const s=g.state;gAct(g,'witch',s.night,kind==='kill'?v:null,{save:kind==='save',kill:kind==='kill'});render()},
+ async lgDay(){let g=gNow();g=await gLive(g.id)||g;const s=g.state;if(s.phase!=='nuit')return;const tg=lgTarget(g,s),w=gActs(g,'witch',s.night)[0],dead=[];
+  if(tg&&!(w&&w.save&&s.pot.save))dead.push(tg);if(w&&w.save&&tg)s.pot.save=false;if(w&&w.kill&&w.v&&s.pot.kill){if(!dead.includes(w.v))dead.push(w.v);s.pot.kill=false}
+  s.alive=s.alive.filter(u=>!dead.includes(u));s.news=dead.length?`Cette nuit : ${dead.map(u=>`${nm(u)} (${LGN[s.roles[u]]})`).join(' et ')} ${dead.length>1?'sont morts':'est mort(e)'}.`:'Cette nuit, personne n\'est mort !';
+  s.winner=lgWin(s);s.phase='jour';gSave(g);render()},
+ lgOut(u){const g=gNow(),s=g.state;if(u){s.alive=s.alive.filter(x=>x!==u);s.news=`Le village a éliminé ${nm(u)} : c'était ${LGN[s.roles[u]]}.`}else s.news='Le village n\'a éliminé personne.';s.winner=lgWin(s);if(!s.winner){s.night++;s.phase='nuit'}gSave(g);render()},
+ bacSend(){const g=gNow();if(!g)return;const s=g.state;if(gActs(g,'bac',s.round).some(a=>a.uid===me.id))return;gAct(g,'bac',s.round,BAC_CATS.map((_,i)=>val('bac_'+i)));render()},
+ async bacStop(){let g=gNow();if(!g)return;A.bacSend();g=await gLive(g.id)||g;if(!g.state.stopAt){g.state.stopAt=now()+10000;gSave(g)}render()},
+ bacScore(){const g=gNow();g.state.phase='score';gSave(g);render()},
+ bacRej(k){const g=gNow(),s=g.state;s.rej=s.rej||{};if(s.rej[k])delete s.rej[k];else s.rej[k]=1;gSave(g);render()},
+ bacNext(){const g=gNow(),s=g.state;s.round++;s.letter=LETTERS[Math.floor(Math.random()*LETTERS.length)];s.letters=s.letters||{};s.letters[s.round]=s.letter;s.phase='write';s.stopAt=null;gSave(g);render()},
+ async tbGo(){let g=gNow();g=await gLive(g.id)||g;if(g.state.phase!=='ready')return;g.state.phase='play';g.state.endAt=now()+60000;gSave(g);render()},
+ async tbSkip(){let g=gNow();g=await gLive(g.id)||g;g.state.turn++;gSave(g);render()},
+ async tbRes(v){let g=gNow();g=await gLive(g.id)||g;const s=g.state;if(s.phase!=='play'||now()>s.endAt)return;const sp=tbSpeaker(g,s.turn);if(v==='ok')s.score[sp.team]++;if(v==='buzz')s.score[sp.team]--;s.di++;gSave(g);render()}
+});
 
 document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();if(REAL&&!SAFE.includes(b.dataset.a))return toast('Mode lecture : reviens sur ton compte pour agir');if(OFFLINE&&!SAFE.includes(b.dataset.a)&&b.dataset.a!=='logout')return toast('Hors connexion : réessaie quand tu as du réseau');f(b.dataset.id,b.dataset.v,b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeSheet();if(e.key==='Enter'&&e.target.id&&e.target.id.startsWith('cm-')){e.preventDefault();A.comment(e.target.id.slice(3))}});
@@ -776,7 +977,7 @@ function confetti(){const c=['#d9a73a','#e0468f','#4cc3d6','#4058d6','#fff'],w=d
  if(!window.supabase&&useCache())return;
  if(!window.supabase||CFG.url.startsWith('__')){$('#app').innerHTML='<section class="card"><h2>Appli pas encore configurée</h2><p>Il manque l\'adresse et la clé Supabase dans le fichier.</p></section>';return}
  sb=window.supabase.createClient(CFG.url,CFG.key);
- sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){RECOV=true;if(STARTED)A.newPw()}if(ev==='SIGNED_OUT'){AUTH=null;me=null;STARTED=false;render()}});
+ sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){RECOV=true;if(STARTED)A.newPw()}if(ev==='SIGNED_OUT'){AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;render()}});
  const {data:{session}}=await sb.auth.getSession();AUTH=session?session.user:null;
  if(AUTH)await start();else render()})();
 }
