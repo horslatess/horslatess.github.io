@@ -321,13 +321,13 @@ function history(id){const out=S.ledger.filter(l=>l.uid===id).map(l=>({n:+l.n,wh
  const d=S.me[id]||{},c=chestInfo(id);for(let k=1;k<=c.opened;k++)out.push({n:chestVal(id,k),why:'Coffre surprise',at:(d.chestAt||[])[k-1]||0});
  S.reqs.filter(r=>r.who===id&&r.status!=='refusee').forEach(r=>{const it=S.shop.find(i=>i.id===r.item);out.push({n:-(+r.p||0),why:'Boutique : '+(it?it.n:'récompense'),at:r.at})});
  return out.sort((a,b)=>b.at-a.at)}
-function top4(pid){const m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);const t={};S.ledger.forEach(l=>{if(l.at>=m0.getTime()&&l.n>0&&user(l.uid)?.pole===pid)t[l.uid]=(t[l.uid]||0)+(+l.n)});
+function top4(pid){const m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);const t={};S.ledger.forEach(l=>{if(l.at>=m0.getTime()&&l.n>0&&user(l.uid)?.pole&&user(l.uid).jeune)t[l.uid]=(t[l.uid]||0)+(+l.n)});
  return Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,n])=>({u:user(id),n})).filter(x=>x.u)}
 function badges(u){const L=S.ledger.filter(l=>l.uid===u.id),m=missionsDone(u.id),pen=L.some(l=>l.n<0&&/Pénalité|Retiré/.test(l.why||'')),tk=L.filter(l=>l.n>0&&/tiktok/i.test(l.why||'')).length,pr=L.filter(l=>l.n>0&&/présence|Présent/i.test(l.why||'')).length,tm=S.runs.filter(r=>r.status==='validee'&&((r.proof&&r.proof.credits)||[]).length>1&&r.proof.credits.some(c=>c.uid===u.id)).length;
  const bk=L.filter(l=>l.n>0&&/trésorerie|vente|financement/i.test(l.why||'')).length,ng=L.filter(l=>l.n>0&&/partenaire/i.test(l.why||'')).length,ev=L.filter(l=>l.n>0&&/événement|journée spéciale|sortie/i.test(l.why||'')).length;
  return [[m>=1,"🚀 C'est parti"],[m>=10,'👑 Le/La Boss'],[m>=25,'🔥 El Jefe'],[m>=5&&!pen,'⏱️ Toujours carré'],[tk>=5,'🎬 Roi/Reine du TikTok'],[pr>=3,'🧱 Le/La Pilier'],[tm>=3,'🤝 Collègue en or'],[bk>=3,'💸 Le/La Banquier'],[ng>=3,'📞 Le/La Négociateur'],[ev>=3,"🎉 L'Organisateur"],[u.earned>=300,'🏆 Légende du quartier']].filter(b=>b[0]).map(b=>b[1])}
 const badgeRow=u=>{const b=badges(u);return b.length?`<div class="mates">${b.map(x=>`<span class="mate bdg">${esc(x)}</span>`).join('')}</div>`:''};
-const top4Html=pid=>{const t=top4(pid);return `<section class="card"><h2>Top 4 du mois</h2>${t.length?t.map((x,i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${esc(x.u.name)}</span><b>+${x.n} pts</b></div>`).join(''):'<p class="empty">Personne encore ce mois-ci. Lance-toi !</p>'}</section>`};
+const top4Html=pid=>{const t=top4(pid);return `<section class="card"><h2>Top 4 du mois · tous pôles</h2>${t.length?t.map((x,i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${esc(x.u.name)} <small class="mute">${esc(P(x.u.pole).s)}</small></span><b>+${x.n} pts</b></div>`).join(''):'<p class="empty">Personne encore ce mois-ci. Lance-toi !</p>'}</section>`};
 const meDoc=()=>S.me[me.id]||(S.me[me.id]={id:'me_'+me.id,k:'me',uid:me.id,tuto:false,abandons:{}});
 const level=u=>{let l=LEVELS[0],nx=LEVELS[1];for(let i=0;i<LEVELS.length;i++){if(u.earned>=LEVELS[i].m){l=LEVELS[i];nx=LEVELS[i+1]||null}}return{l,nx}};
 const ACTIVE=['recrute','encours','attente','refusee'];
@@ -357,7 +357,7 @@ function tState(t,u){const rs=S.runs.filter(r=>r.tid===t.id&&r.status!=='echec')
   if(t.cap&&rs.filter(r=>r.team.includes(u.id)&&monthKey(r.at)===monthKey(now())).length>=t.cap)return{s:'cap',next:nextMonth()}}
  return{s:'dispo'}}
 const availCount=pid=>S.tpl.filter(t=>t.pole===pid&&!t.aide&&['dispo','recrute'].includes(tState(t).s)).length;
-const pendingCount=()=>salesWait().length+S.runs.filter(r=>r.status==='attente').length+S.props.filter(p=>p.status==='attente').length+S.helps.filter(h=>h.status==='attente').length+S.reqs.filter(r=>r.status==='attente').length;
+const pendingCount=()=>S.posts.filter(p=>p.kind==='init'&&p.status==='attente').length+S.posts.filter(p=>p.kind==='idee'&&!p.toM&&p.status==='proposee').length+salesWait().length+S.runs.filter(r=>r.status==='attente').length+S.props.filter(p=>p.status==='attente').length+S.helps.filter(h=>h.status==='attente').length+S.reqs.filter(r=>r.status==='attente').length;
 const notify=(to,text)=>add('notif',{to,text,at:now(),read:false});
 function gain(u,n,why){if(!u||!n)return;add('ledger',{uid:u.id,pole:u.pole||'',n,why,at:now(),by:me.id});computePoints()}
 
@@ -372,7 +372,8 @@ function validateRun(r,by){if(r.status!=='attente')return;Object.assign(r,{statu
  r.team.forEach(id=>{gain(user(id),r.pts,'Mission : '+r.title);notify(id,`Mission validée${by==='auto'?' automatiquement':''} : « ${r.title} » +${r.pts} pts`)})}
 function failRun(r,why){const pen=Math.ceil(r.pts/2);r.team.forEach(id=>{gain(user(id),-pen,'Pénalité : '+r.title);notify(id,`−${pen} pts : « ${r.title} » (${why}). La mission retourne dans la banque.`)});Object.assign(r,{status:'echec',pen,why});persist(r)}
 function autoRun(){if(REAL||!isAdmin())return;let n=0;
- [...S.gacts.filter(a=>now()-(a.at||0)>2*864e5),...S.games.filter(x=>now()-(x.at||0)>2*864e5)].slice(0,150).forEach(removeDoc);
+ S.games.filter(x=>x.type==='defi'&&x.status!=='end'&&now()>=x.endAt).forEach(defiClose);
+ [...S.gacts.filter(a=>a.t!=='score'&&now()-(a.at||0)>2*864e5),...S.games.filter(x=>now()-(x.at||0)>2*864e5)].slice(0,150).forEach(removeDoc);
  for(const r of S.runs){
   if(r.goal){let ch=false;(r.sales||[]).forEach(x=>{if(x.status==='attente'&&now()-x.at>=48*3600000){saleApply(r,x,'auto');ch=true;n++}});
    if(r.status==='encours'&&r.dl&&now()>endDay(r.dl)){r.status=goalDone(r)>=r.goal?'validee':'echec';r.why=goalDone(r)>=r.goal?'':'objectif non atteint';r.pen=0;ch=true;n++}
@@ -393,7 +394,7 @@ const myNotifs=()=>S.notifs.filter(n=>(n.to===me.id||(n.to==='admins'&&isAdmin()
 
 const UI={tab:'home',mv:'bank',mf:'tout',adm:'valider',pole:'com',jf:'tout',bf:'Toutes',bk:'tout',open:null,auth:'login'};
 const TABS={home:'Accueil',missions:'Missions',agenda:'Agenda',journal:'Journal',shop:'Boutique',admin:'Admin',games:'Jeux'};
-const tabsFor=()=>me.jeune?['home','missions','agenda','journal','shop'].concat(isAdmin()?['admin']:[]):['home','agenda','journal','shop','admin'];
+const tabsFor=()=>me.jeune?['home','missions','agenda','shop'].concat(isAdmin()?['admin']:[]):['home','agenda','shop','admin'];
 
 function vLogin(){const m=UI.auth;return `<section class="login hero">
  <div class="row" style="gap:16px"><img class="lg" src="${LOGO}" alt="Logo HLT"><div><h1>HORS<br>LA TESS</h1></div></div>
@@ -428,13 +429,13 @@ function vHome(){const rem=reminders();
   return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p><h1 style="font-size:34px;color:var(--gold)">Le QG des admins</h1>
   <div class="tiles"><button class="tile" data-a="goAdm" data-id="valider"><b>${pendingCount()}</b><span>À valider</span></button><button class="tile" data-a="goAdm" data-id="banque"><b>${late}</b><span>Échéance proche</span></button><button class="tile" data-a="goAdm" data-id="banque"><b>${low}</b><span>Banque presque vide</span></button></div></section>
   ${!S.tpl.length?'<section class="card"><h2>Bienvenue !</h2><p>La banque est vide. Charge les missions HLT de départ, la boutique et les catégories du budget en un clic.</p><button class="btn gold big" data-a="init">Charger les missions HLT</button></section>':''}
-  ${remList(rem)}<button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux de groupe</button><section class="card"><h2>Classement de la saison</h2>${ranking()}<p class="demo">Saison ${esc(seasonName(seasonKey(now())))} · remise à zéro tous les 3 mois</p></section>${evCard(nextEvent())}`}
+  ${remList(rem)}<button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux</button><section class="card"><h2>Classement de la saison</h2>${ranking()}<p class="demo">Saison ${esc(seasonName(seasonKey(now())))} · remise à zéro tous les 3 mois</p></section>${evCard(nextEvent())}`}
  const act=myActive().sort((a,b)=>String(a.dl||'9').localeCompare(String(b.dl||'9'))),nxt=act[0],pos=[...S.poles].sort((a,b)=>b.pts-a.pts).findIndex(p=>p.id===me.pole)+1;
  return `<section class="hero"><p class="hi">Salut ${esc(me.name)}</p>
   <div class="bp">${me.points}<small>pts</small></div>
 <button class="btn sm" style="background:#ffffff1f;color:#f6efe0;justify-self:start" data-a="hist">Voir l'historique de mes points</button></section>
  ${(()=>{const c=chestInfo(me.id);return c.avail>0?`<button class="card chest" data-a="openChest"><span class="gift">🎁</span><div><b>${c.avail>1?c.avail+' coffres surprise':'Coffre surprise'} à ouvrir !</b><small>Appuie pour découvrir ton gain</small></div></button>`:`<p class="demo" style="text-align:center">🎁 Encore ${c.next} mission${c.next>1?'s':''} validée${c.next>1?'s':''} avant ton prochain coffre surprise</p>`})()}
- <button class="btn gold big full" data-a="findM">Trouver une mission</button><button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux de groupe${S.games.some(x=>x.status!=='end'&&now()-x.at<6*3600000)?' · partie en cours':''}</button>${remList(rem)}
+ <button class="btn gold big full" data-a="findM">Trouver une mission</button><button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux${(S.games.some(x=>GT[x.type]&&x.status!=='end'&&now()-x.at<6*3600000)||!!defiNow())?' · partie en cours':''}</button>${remList(rem)}
  ${nxt?`<section class="card"><div class="sec" style="margin:0"><h2>À faire</h2><span class="mute">${act.length} en cours</span></div>${runCard(nxt)}</section>`:''}
  ${(()=>{const e=nextEvent();return e?`<button class="card next" data-a="tab" data-id="agenda" style="text-align:left;cursor:pointer"><span class="ico">${svg('agenda')}</span><div><small>${e.weekly?'Ce samedi':'Prochain événement'}</small><b>${esc(e.title)}</b><small>${fmtD(e.date)} · ${esc(e.time)} · ${esc(e.place)}</small>${e.desc?`<p style="margin:6px 0 0">${esc(e.desc)}</p>`:e.weekly?'<p class="mute" style="margin:6px 0 0">Programme pas encore écrit.</p>':''}</div></button>`:''})()}
  <section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${P(me.pole).c};width:14px;height:14px"></span>${esc(P(me.pole).n)}</h2><span class="st">${pos}${pos===1?'er':'e'} sur 4</span></div>${ranking(me.pole)}<p class="demo">Chaque point gagné compte pour toi et pour ton pôle. La boutique ne fait jamais baisser le pôle.</p></section>
@@ -458,7 +459,7 @@ function vMissions(){const act=myActive();
  return `${seg}<div class="chips">${[['tout','Tout'],['hebdo','Cette semaine'],['mensuel','Ce mois'],['libre','Toujours dispo'],['unique','Une fois']].map(([k,l])=>`<button class="chip ${UI.mf===k?'on':''}" data-a="mf" data-id="${k}">${l}</button>`).join('')}</div>
  ${myLimit()>=2?'<p class="note">Tu as déjà 2 missions en cours : termine-en une pour en prendre une autre.</p>':''}
  <div class="list">${L.map(t=>tplCard(t,me)).join('')||'<p class="empty">Rien ici pour le moment.</p>'}</div>${hid?`<p class="demo" style="text-align:center">${hid} mission${hid>1?'s':''} déjà prise${hid>1?'s':''} ou qui revien${hid>1?'nent':'t'} plus tard.</p>`:''}
- <button class="btn ghost full" data-a="ideaM">💡 Une idée de mission ? Poste-la dans le Journal</button>`}
+ <button class="btn ghost full" data-a="ideaM" data-id="init">⭐ Initiative ou 💡 idée</button>`}
 
 function tplSheet(id){const t=S.tpl.find(x=>x.id===id);if(!t)return;const st=tState(t,me),full=myActive().length>=2;let act='';
  if(me.jeune){if(st.s==='dispo')act=`<button class="btn gold full big" data-a="take" data-id="${esc(t.id)}" ${full?'disabled':''}>Prendre la mission</button>${full?'<p class="demo">Maximum 2 missions en cours.</p>':''}`;
@@ -487,8 +488,8 @@ function runSheet(id){const r=S.runs.find(x=>x.id===id)||virtGoals().find(x=>x.i
  ${r.status!=='encours'?proofHtml(r.proof):''}${btns}${isAdmin()&&ACTIVE.includes(r.status)?`<div class="vc"><h3>Gérer (admin)</h3>${r.team.map(i=>`<div class="row sp"><b>${esc(nm(i))}</b><div class="row"><button class="btn ghost sm" data-a="kick" data-id="${esc(r.id)}" data-v="${esc(i)}|0">Retirer</button><button class="btn ghost sm" data-a="kick" data-id="${esc(r.id)}" data-v="${esc(i)}|1">Retirer avec pénalité</button></div></div>`).join('')}<button class="btn ghost sm" data-a="requeue" data-id="${esc(r.id)}">Remettre dans la banque</button></div>`:''}`)}
 
 function vValider(){const wait=S.runs.filter(r=>r.status==='attente').sort((a,b)=>a.submittedAt-b.submittedAt),props=S.props.filter(p=>p.status==='attente'),helps=S.helps.filter(h=>h.status==='attente'),reqs=S.reqs.filter(r=>r.status==='attente');
- const sw=salesWait();
- return `${sw.length?`<div class="sec"><h2>Ventes à valider</h2><span class="mute">${sw.length}</span></div><div class="list">${sw.map(({r,x})=>`<article class="vc"><div class="row sp"><b>${esc(nm(r.team[0]))}</b><span class="st wait">auto dans ${Math.max(0,48-hrs(now()-x.at))} h</span></div><h3>${esc(r.title)} · ${goalDone(r)}/${r.goal}</h3>${proofHtml(x.proof)}<div class="row"><button class="btn ok" data-a="saleOk" data-id="${esc(r.id)}" data-v="${esc(x.id)}">Valider la vente</button><button class="btn ghost" data-a="saleKo" data-id="${esc(r.id)}" data-v="${esc(x.id)}">Refuser</button></div></article>`).join('')}</div>`:''}
+ const inits=S.posts.filter(p=>p.kind==='init'&&p.status==='attente').sort((a,b)=>a.at-b.at),sw=salesWait(),ideas=S.posts.filter(p=>p.kind==='idee'&&!p.toM&&p.status==='proposee').sort((a,b)=>b.at-a.at);
+ return `${inits.length?`<div class="sec"><h2>Initiatives</h2><span class="mute">${inits.length}</span></div><div class="list">${inits.map(p=>`<article class="vc"><b>${esc(nmList(p.team||[p.who]))}</b><h3>${esc(p.title)}</h3>${p.text?`<p>${esc(p.text)}</p>`:''}${proofHtml({imgId:p.imgId})}<label class="f">Points pour chacun<input id="ip-${esc(p.id)}" type="number" min="1" placeholder="Ex. : 5"></label><div class="row"><button class="btn ok" data-a="initOk" data-id="${esc(p.id)}">Valider</button><button class="btn ghost" data-a="initKo" data-id="${esc(p.id)}">Refuser</button></div></article>`).join('')}</div>`:''}${ideas.length?`<div class="sec"><h2>Idées des jeunes</h2><span class="mute">${ideas.length}</span></div><div class="list">${ideas.map(p=>`<article class="vc"><b>${esc(nm(p.who))}</b><h3>${esc(p.title)}</h3>${p.text?`<p>${esc(p.text)}</p>`:''}<div class="row"><button class="btn ok" data-a="toMission" data-id="${esc(p.id)}">En faire une mission</button><button class="btn ghost" data-a="ideaNo" data-id="${esc(p.id)}">Pas retenue</button></div></article>`).join('')}</div>`:''}${sw.length?`<div class="sec"><h2>Ventes à valider</h2><span class="mute">${sw.length}</span></div><div class="list">${sw.map(({r,x})=>`<article class="vc"><div class="row sp"><b>${esc(nm(r.team[0]))}</b><span class="st wait">auto dans ${Math.max(0,48-hrs(now()-x.at))} h</span></div><h3>${esc(r.title)} · ${goalDone(r)}/${r.goal}</h3>${proofHtml(x.proof)}<div class="row"><button class="btn ok" data-a="saleOk" data-id="${esc(r.id)}" data-v="${esc(x.id)}">Valider la vente</button><button class="btn ghost" data-a="saleKo" data-id="${esc(r.id)}" data-v="${esc(x.id)}">Refuser</button></div></article>`).join('')}</div>`:''}
  <div class="sec"><h2>Preuves</h2><span class="mute">${wait.length}</span></div>
  <div class="list">${wait.map(r=>`<article class="vc"><div class="row sp"><span class="st"><span class="pdot" style="--c:${P(r.pole).c}"></span>${esc(P(r.pole).s)}</span><span class="st wait">auto dans ${Math.max(0,48-hrs(now()-r.submittedAt))} h</span></div>
   <h3>${esc(r.title)}</h3><p class="meta">${r.team.map(i=>esc(nm(i))).join(', ')} · +${r.pts} pts${r.refusals?' · déjà refusée 1 fois':''}</p>${proofHtml(r.proof)}
@@ -514,7 +515,7 @@ function vPoles(){const pid=UI.pole,m=S.users.filter(u=>u.pole===pid&&u.role!=='
  return `${poleChips(pid,'setPole')}
  <section class="hero"><div class="row sp"><p class="hi">${esc(P(pid).n)}</p><span class="lvl">${pos}${pos===1?'er':'e'} sur 4</span></div><div class="bp">${ps.pts}<small>pts</small></div>
  <div class="tiles"><div class="tile"><b>${live.length}</b><span>En cours</span></div><div class="tile"><b>${wait.length}</b><span>À valider</span></div><div class="tile"><b>${live.filter(r=>r.dl&&dLeft(r.dl)<0).length}</b><span>En retard</span></div></div></section>
- ${top4Html(pid)}<section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
+ <section class="card"><h2>Membres</h2><div>${m.map(u=>{const a=S.runs.filter(r=>r.team.includes(u.id)&&ACTIVE.includes(r.status)).length;return `<button class="mrow" data-a="editU" data-id="${esc(u.id)}"><span class="av" style="--pc:${P(pid).c}">${esc((u.name||'?')[0])}</span><div><b>${esc(u.name)}${u.role==='admin'?' · admin':''}</b><small>${a} mission(s) en cours</small></div><b>${u.points} pts</b></button>`}).join('')||'<p class="empty">Aucun membre.</p>'}</div></section>
  <section class="card"><h2>En cours</h2><div>${live.map(r=>line(r,r.status==='recrute'?`équipe ${r.team.length}/${r.places}`:r.status==='refusee'?'preuve refusée':r.dl?rel(r.dl):'')).join('')||'<p class="empty">Aucune mission en cours.</p>'}</div></section>
  ${wait.length?`<section class="card"><h2>À valider</h2><div>${wait.map(r=>line(r,'preuve envoyée')).join('')}</div><button class="btn gold sm" data-a="adm" data-id="valider">Aller valider</button></section>`:''}
  <section class="card"><h2>Terminées</h2><div>${done.map(r=>line(r,'validée le '+new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}))).join('')||'<p class="empty">Rien pour le moment.</p>'}</div></section>
@@ -585,7 +586,7 @@ function vShop(){const myR=S.reqs.filter(r=>r.who===me.id).sort((a,b)=>b.at-a.at
   ${isAdmin()?`<button class="btn ghost sm" data-a="editI" data-id="${esc(it.id)}">Modifier</button>`:''}</div>`}).join('')||'<p class="empty">La boutique est vide.</p>'}</div>
  ${myR.length?`<section class="card"><h2>Mes échanges</h2>${myR.map(r=>{const it=S.shop.find(i=>i.id===r.item);return `<div class="row sp"><span>${esc(it?.n||'')} · −${+r.p||0} pts</span><span class="st ${r.status==='remise'?'done':r.status==='refusee'?'ko':'wait'}">${r.status==='remise'?'Remise':r.status==='refusee'?'Refusée, rendus':'En attente'}</span></div>`}).join('')}</section>`:''}`}
 
-function render(){
+function render(){if(typeof ARC!=='undefined'&&ARC.live){if(UI.tab==='games'&&UI.arc)return;ARC.live=false;if(ARC.stop)ARC.stop()}
  if(!AUTH&&!OFFLINE){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vLogin();return}
  if(!me){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML='<section class="hero"><h1 style="font-size:30px;color:var(--gold)">Connexion…</h1><p>Si ça dure, actualise la page.</p><button class="btn gold" data-a="reload">Actualiser</button></section><button class="btn ghost full" data-a="logout">Se déconnecter</button>';return}
  if(!isMember()){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vWait();return}
@@ -643,7 +644,7 @@ const A={
   <button class="btn ghost full" data-a="bug">🐞 Signaler un bug ou une idée</button><button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
  newPw(){sheet(`<h2>Nouveau mot de passe</h2><label class="f">Mot de passe (6 caractères minimum)<input id="nPw" type="password" minlength="6" autocomplete="new-password"></label><button class="btn gold full big" data-a="savePw">Enregistrer</button>`)},
  async savePw(){const p=$('#nPw').value;if(p.length<6)return toast('6 caractères minimum');const {error}=await sb.auth.updateUser({password:p});if(error)return toast(error.message);RECOV=false;closeSheet();toast('Mot de passe changé')},
- async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;S=empty();UI.auth='login';UI.tab='home';render()},
+ async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;UI.arc=null;S=empty();UI.auth='login';UI.tab='home';render()},
  tpl:tplSheet,run:runSheet,
  async take(id){if(BUSY)return;const t=S.tpl.find(x=>x.id===id);if(!t)return;if(!t.goal&&myLimit()>=2)return toast('Maximum 2 missions en cours');BUSY=true;
   try{let st=tState(t,me);if(st.s==='recrute'){const r=await fresh(st.run.id)||st.run;if(r.status!=='recrute'||r.team.includes(me.id)){closeSheet();render();return toast("L'équipe a changé, regarde à nouveau")}
@@ -743,7 +744,21 @@ ${(tt.roles||[]).length?'':`<div class="vc"><h3>Tu l'as fait…</h3><div class="
  unflag(id){const p=S.posts.find(x=>x.id===id);p.flag=false;persist(p);render()},
  delP(id){const p=S.posts.find(x=>x.id===id);if(p)removeDoc(p);render()},
  toMission(id){const p=S.posts.find(x=>x.id===id);UI.fromIdea=p.id;A.newT(p.pole,null,null,{title:p.title})},
- ideaM(){UI.tab='journal';render();A.newP();toast('Décris ton idée : un admin peut la transformer en mission')},
+ ideaM(k){k=k||'init';UI.ik=k;POSTIMG=null;const ps=S.users.filter(u=>u.jeune&&u.role!=='nouveau'&&u.id!==me.id).sort((a,b)=>(a.pole===me.pole?0:1)-(b.pole===me.pole?0:1)||a.name.localeCompare(b.name));
+  sheet(`<h2>${k==='init'?'⭐ J\'ai fait une initiative':'💡 Proposer une idée'}</h2><div class="seg"><button type="button" class="${k==='init'?'on':''}" data-a="ideaM" data-id="init">⭐ Déjà fait</button><button type="button" class="${k==='idee'?'on':''}" data-a="ideaM" data-id="idee">💡 Une idée</button></div>
+  <p class="demo">${k==='init'?'Tu as fait quelque chose d\'utile pour le groupe qui n\'était pas une mission ? Raconte-le : un admin décide des points.':'Une mission, une sortie, un projet… Si un admin en fait une mission, tu gagnes +5 pts.'}</p>
+  <label class="f">${k==='init'?'Ce que tu as fait':'Ton idée en quelques mots'}<input id="iT" maxlength="90" placeholder="${k==='init'?'Ex. : J\'ai rangé le local':'Ex. : Faire un tournoi de foot'}"></label>
+  <label class="f">Détails (facultatif)<textarea id="iX" rows="3" maxlength="500"></textarea></label>
+  ${k==='init'?`<label class="f">Photo (facultatif)<input type="file" id="postImg" accept="image/*"></label><div id="postPrev"></div>
+  <details><summary class="mute">Fait avec d'autres jeunes ? Coche-les</summary>${ps.map(u=>`<label class="chk"><input type="checkbox" class="iPa" value="${esc(u.id)}"> ${esc(u.name)}${u.pole!==me.pole?' ('+esc(P(u.pole).s)+')':''}</label>`).join('')}</details>`:''}
+  <button class="btn gold full big" data-a="sendIdea">Envoyer aux admins</button>`)},
+ async sendIdea(_,__,b){const k=UI.ik||'init',t=val('iT');if(!t)return toast('Écris un titre');if(b)b.disabled=true;
+  if(k==='idee'){add('post',{kind:'idee',who:me.id,pole:me.pole||'pro',title:t,text:val('iX'),at:now(),re:{},cm:[],status:'proposee'});notify('admins',`💡 Idée de ${me.name} : « ${t} »`);closeSheet();return toast('Idée envoyée aux admins !')}
+  let imgId=null;if(POSTIMG)imgId=await putImg(POSTIMG);const team=[me.id,...[...document.querySelectorAll('.iPa:checked')].map(x=>x.value)];
+  add('post',{kind:'init',who:me.id,pole:me.pole||'pro',title:t,text:val('iX'),imgId,team,at:now(),status:'attente'});notify('admins',`⭐ Initiative de ${me.name} : « ${t} »`);closeSheet();toast('Initiative envoyée ! Un admin va valider')},
+ initOk(id){const p=S.posts.find(x=>x.id===id);if(!p||p.status!=='attente')return;const pts=+val('ip-'+id);if(!(pts>0))return toast('Mets un nombre de points');p.status='ok';p.ptsOk=pts;persist(p);(p.team||[p.who]).forEach(u=>{const uu=user(u);if(uu){gain(uu,pts,'Initiative : '+p.title);notify(u,`⭐ Initiative validée : « ${p.title} » +${pts} pts`)}});render();toast('Initiative validée')},
+ initKo(id){const p=S.posts.find(x=>x.id===id);if(!p)return;p.status='ko';persist(p);notify(p.who,`Ton initiative « ${p.title} » n'a pas été retenue cette fois. Parles-en à un admin.`);render()},
+ ideaNo(id){const p=S.posts.find(x=>x.id===id);if(!p)return;p.status='realisee';p.toM=1;persist(p);notify(p.who,`Merci pour ton idée « ${p.title} » ! Elle n'est pas retenue pour l'instant.`);render()},
  bug(){sheet(`<h2>Un bug ou une idée ?</h2><div class="seg"><button class="on" type="button" data-a="bugK" data-id="bug">🐞 Un bug</button><button type="button" data-a="bugK" data-id="idee">💡 Une idée pour l'appli</button></div><label class="f">Explique-nous<textarea id="bugT" rows="4" maxlength="500" placeholder="Ce qui ne marche pas, ou ce que tu aimerais"></textarea></label><button class="btn gold full big" data-a="sendBug">Envoyer aux admins</button>`);UI.bugK='bug'},
  bugK(k,_,b){UI.bugK=k;b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))},
  sendBug(){const t=val('bugT');if(!t)return toast('Écris ton message');notify('admins',`${UI.bugK==='idee'?'💡 Idée pour l\'appli':'🐞 Bug'} (${me.name}) : ${t}`);closeSheet();toast('Merci ! Les admins ont reçu ton message')},
@@ -793,11 +808,11 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''
 const tally=list=>{const c={};list.forEach(a=>{if(a.v)c[a.v]=(c[a.v]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])};
 const nmList=ids=>ids.map(i=>esc(nm(i))).join(', ');
 
-function vGames(){const g=gNow();if(g)return vGame(g);
- const live=S.games.filter(x=>x.status!=='end'&&now()-x.at<6*3600000).sort((a,b)=>b.at-a.at);
+function vGames(){if(UI.arc)return vArcade(UI.arc);const g=gNow();if(g)return vGame(g);
+ const live=S.games.filter(x=>GT[x.type]&&x.status!=='end'&&now()-x.at<6*3600000).sort((a,b)=>b.at-a.at);
  return `<button class="btn ghost sm" data-a="tab" data-id="home">← Retour</button>
  ${live.length?`<div class="sec"><h2>Parties en cours</h2></div><div class="list">${live.map(x=>`<button class="mc" style="--c:var(--gold)" data-a="gOpen" data-id="${esc(x.id)}"><span class="sb"></span><div><h3>${GT[x.type].e} ${esc(GT[x.type].n)}</h3><div class="tags"><span class="tag">Lancée par ${esc(nm(x.host))}</span><span class="tag t">${gPlayers(x).length} joueur${gPlayers(x).length>1?'s':''}</span><span class="tag">${x.status==='lobby'?'On attend les joueurs':'En cours'}</span></div></div></button>`).join('')}</div>`:''}
- <div class="sec"><h2>Lancer une partie</h2></div><div class="list">${Object.entries(GT).map(([k,t])=>`<article class="card"><h3>${t.e} ${esc(t.n)}</h3><p class="mute">${esc(t.d)}</p><p class="demo">Minimum ${t.min} joueurs.</p><button class="btn gold" data-a="gNew" data-id="${k}">Créer une partie</button></article>`).join('')}</div>`}
+ ${arcList()}<div class="sec"><h2>Jeux de groupe</h2></div><div class="list">${Object.entries(GT).map(([k,t])=>`<article class="card"><h3>${t.e} ${esc(t.n)}</h3><p class="mute">${esc(t.d)}</p><p class="demo">Minimum ${t.min} joueurs.</p><button class="btn gold" data-a="gNew" data-id="${k}">Créer une partie</button></article>`).join('')}</div>`}
 
 function gHead(g){const T=GT[g.type];return `<div class="row sp"><button class="btn ghost sm" data-a="gBack">← Jeux</button>${isHost(g)||isAdmin()?`<button class="btn ghost sm" data-a="gEnd">Terminer la partie</button>`:''}</div><h2 style="margin:10px 0 4px">${T.e} ${esc(T.n)}</h2>`}
 
@@ -940,6 +955,131 @@ Object.assign(A,{
  async tbRes(v){let g=gNow();g=await gLive(g.id)||g;const s=g.state;if(s.phase!=='play'||now()>s.endAt)return;const sp=tbSpeaker(g,s.turn);if(v==='ok')s.score[sp.team]++;if(v==='buzz')s.score[sp.team]--;s.di++;gSave(g);render()}
 });
 
+
+/* ===================== ARCADE (solo) ===================== */
+const ARCN={flappy:{n:'Flappy HLT',e:'🐦',d:'Tape pour sortir de la tess entre les immeubles.'},snake:{n:'Snake HLT',e:'🐍',d:'Attrape les maillots, ne te mords pas la queue.'},runner:{n:'Runner HLT',e:'🏃',d:'Tape pour sauter par-dessus les obstacles.'},brick:{n:'Casse-briques HLT',e:'🧱',d:'Glisse le doigt pour bouger la raquette.'},reflex:{n:'Réflexe HLT',e:'⚡',d:'Touche dès que le logo apparaît. 5 essais, ta moyenne compte.',low:1,u:' ms'}};
+let ARC={live:false,stop:null};
+const scores=k=>S.gacts.filter(a=>a.t==='score'&&a.game===k);
+const myBest=k=>(scores(k).find(a=>a.uid===me.id)||{}).v||0;
+const better=(k,a,b)=>ARCN[k].low?a<b:a>b;const srt=k=>(a,b)=>ARCN[k].low?a.v-b.v:b.v-a.v;const fmtS=(k,v)=>v+(ARCN[k].u||'');
+function saveScore(k,v){const d=defiNow();if(d&&d.game===k&&me&&!REAL&&v){const id=`ds_${d.id}_${me.id}`,old=S.gacts.find(x=>x.id===id);if(!old||better(k,v,old.v)){const o={id,k:'gact',g:d.id,t:'dscore',game:k,uid:me.id,v,at:now()};if(old)Object.assign(old,o);else S.gacts.push(o);persist(o)}}
+ if(!me||REAL||(myBest(k)&&!better(k,v,myBest(k)))||!v)return false;const id=`sc_${k}_${me.id}`,o={id,k:'gact',g:'arcade',t:'score',game:k,uid:me.id,v,at:now()};const i=S.gacts.findIndex(x=>x.id===id);if(i>=0)S.gacts[i]=o;else S.gacts.push(o);persist(o);return true}
+function poleRank(k){const by={};scores(k).forEach(a=>{const u=user(a.uid);if(u&&u.pole&&u.jeune){(by[u.pole]=by[u.pole]||[]).push(a.v)}});return POLES.map(p=>({p,n:(by[p.id]||[]).length,avg:by[p.id]?Math.round(by[p.id].reduce((x,y)=>x+y,0)/by[p.id].length):0})).sort((a,b)=>b.avg-a.avg)}
+function poleRankHtml(k){return poleRank(k).map((r,i)=>`<p>${i+1}. <b style="color:${r.p.c}">${esc(r.p.n)}</b> · moyenne ${r.avg}${r.n?` <small class="mute">(${r.n} joueur${r.n>1?'s':''})</small>`:''}</p>`).join('')}
+function arcClassement(){const k=UI.ack||'flappy';return `<section class="card"><h2>🏆 Classement des jeux</h2><div class="chips">${Object.entries(ARCN).map(([x,t])=>`<button class="chip ${x===k?'on':''}" data-a="arcTab" data-id="${x}">${t.e} ${esc(t.n)}</button>`).join('')}</div>
+ <h3 style="margin-top:10px">Joueurs</h3>${scores(k).filter(a=>user(a.uid)).sort(srt(k)).slice(0,5).map((a,i)=>`<p>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <b>${esc(nm(a.uid))}</b> · ${fmtS(k,a.v)}</p>`).join('')||'<p class="mute">Personne encore.</p>'}</section>`}
+function arcBoard(k){const L=scores(k).filter(a=>user(a.uid)).sort(srt(k)).slice(0,10);return `<section class="card"><h3>🏆 Classement</h3>${L.map((a,i)=>`<p>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <b>${esc(nm(a.uid))}</b> · ${fmtS(k,a.v)}</p>`).join('')||'<p class="mute">Personne encore. Sois le premier !</p>'}<p class="demo">Ton record : <b>${myBest(k)?fmtS(k,myBest(k)):'—'}</b></p></section>`}
+const defiNow=()=>S.games.find(x=>x.type==='defi'&&x.status!=='end'&&now()<x.endAt);
+const defiScores=d=>S.gacts.filter(a=>a.t==='dscore'&&a.g===d.id&&user(a.uid)).sort(srt(d.game));
+function defiHtml(){const d=defiNow();if(!d)return isAdmin()?'<button class="btn gold full" data-a="defiNew">⚡ Lancer un défi (le meilleur score gagne des points)</button>':'';const L=defiScores(d),mn=Math.max(0,Math.ceil((d.endAt-now())/60000));
+ return `<section class="hero"><p class="hi">⚡ Défi en cours · fin dans ${mn>=60?Math.floor(mn/60)+' h '+(mn%60)+' min':mn+' min'}</p><div class="bp" style="font-size:30px">${ARCN[d.game].e} ${esc(ARCN[d.game].n)}</div><p style="margin:6px 0">Le meilleur score gagne <b>+${d.pts} pt${d.pts>1?'s':''}</b></p>${L.slice(0,3).map((a,i)=>`<p style="margin:2px 0">${['🥇','🥈','🥉'][i]} ${esc(nm(a.uid))} · ${fmtS(d.game,a.v)}</p>`).join('')||'<p style="margin:2px 0">Personne n\'a encore joué.</p>'}<button class="btn gold" style="margin-top:8px" data-a="arcOpen" data-id="${d.game}">Jouer au défi</button>${isAdmin()?' <button class="btn ghost sm" style="color:#fff" data-a="defiEnd">Terminer maintenant</button>':''}</section>`}
+function defiClose(d){if(d.status==='end')return;d.status='end';const L=defiScores(d),w=L[0];if(w&&user(w.uid)){gain(user(w.uid),d.pts,`Défi ${ARCN[d.game].n} gagné (${fmtS(d.game,w.v)})`);notify(w.uid,`⚡ Tu as gagné le défi ${ARCN[d.game].n} ! +${d.pts} pt${d.pts>1?'s':''}`);d.winner=w.uid}persist(d)}
+function arcList(){return `${defiHtml()}${arcClassement()}<div class="sec"><h2>Jeux solo</h2></div><div class="list">${Object.entries(ARCN).map(([k,t])=>`<button class="mc" style="--c:var(--gold)" data-a="arcOpen" data-id="${k}"><span class="sb"></span><div><h3>${t.e} ${esc(t.n)}</h3><div class="tags"><span class="tag">${esc(t.d)}</span>${myBest(k)?`<span class="tag t">Ton record : ${fmtS(k,myBest(k))}</span>`:''}</div></div></button>`).join('')}</div>`}
+function vArcade(k){const t=ARCN[k];return `<div class="row sp"><button class="btn ghost sm" data-a="arcBack">← Jeux</button><b id="arcScore" style="font-size:22px">0</b></div><h2 style="margin:10px 0 4px">${t.e} ${esc(t.n)}</h2>${defiNow()&&defiNow().game===k?`<p class="note">⚡ Défi en cours : ton meilleur score compte pour gagner +${defiNow().pts} pt${defiNow().pts>1?'s':''} !</p>`:''}
+ <div id="arcWrap" style="position:relative;touch-action:none;user-select:none;-webkit-user-select:none">${k==='g2048'||k==='reflex'?'<div id="b2048"></div>':'<canvas id="arcCv" style="width:100%;display:block;border-radius:16px;background:#0d1024"></canvas>'}
+ <div id="arcOver" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(10,12,30,.93);border-radius:16px;color:#fff;text-align:center"><b style="font-size:26px">${t.e} ${esc(t.n)}</b><p style="margin:0">${esc(t.d)}</p><button class="btn gold big" data-a="arcGo">Jouer</button></div></div>
+ ${k==='snake'?'<div style="display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;margin-top:10px"><span></span><button class="btn ghost" data-a="snDir" data-id="u">▲</button><span></span><button class="btn ghost" data-a="snDir" data-id="l">◀</button><button class="btn ghost" data-a="snDir" data-id="d">▼</button><button class="btn ghost" data-a="snDir" data-id="r">▶</button></div>':''}
+ ${arcBoard(k)}`}
+function arcEnd(k,sc){ARC.live=false;if(ARC.stop)ARC.stop();const rec=saveScore(k,sc);const o=$('#arcOver');if(o){o.style.display='flex';o.innerHTML=`<b style="font-size:26px">${rec?'🎉 Nouveau record !':'Perdu !'}</b><p style="margin:0;font-size:20px">${ARCN[k].low?'Moyenne':'Score'} : <b>${fmtS(k,sc)}</b></p><button class="btn gold big" data-a="arcGo">Rejouer</button><button class="btn ghost" style="color:#fff" data-a="arcRefresh">Voir le classement</button>`}}
+function arcScore(v){const e=$('#arcScore');if(e)e.textContent=v}
+function swipe(el,cb){let x0,y0;el.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});el.addEventListener('touchmove',e=>{if(ARC.live)e.preventDefault()},{passive:false});el.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;cb(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'))})}
+function arcKeys(fn){const h=e=>{const m={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r',' ':'sp'}[e.key];if(m&&ARC.live){e.preventDefault();fn(m)}};document.addEventListener('keydown',h);return()=>document.removeEventListener('keydown',h)}
+
+/* Flappy */
+let LOGOIMG=null;
+function startFlappy(){const cv=$('#arcCv'),W=320,H=480;cv.width=W;cv.height=H;const c=cv.getContext('2d');if(!LOGOIMG){LOGOIMG=new Image();LOGOIMG.src=LOGO}
+ let y=H/2,v=0,pipes=[],t=0,sc=0,raf;const G=.36,J=-6.6,GAP=145,SP=2.4,R=17;
+ const flap=()=>{if(ARC.live)v=J};cv.onpointerdown=e=>{e.preventDefault();flap()};const unk=arcKeys(m=>{if(m==='sp'||m==='u')flap()});
+ const loop=()=>{t++;v+=G;y+=v;if(y<R){y=R;v=0}if(t%95===0)pipes.push({x:W,h:60+Math.random()*(H-GAP-140),p:false});
+  pipes.forEach(p=>p.x-=SP);pipes=pipes.filter(p=>p.x>-60);
+  c.fillStyle='#0d1024';c.fillRect(0,0,W,H);c.fillStyle='#ffffff22';for(let i=0;i<30;i++){c.fillRect((i*53+t*.3)%W,(i*97)%H,2,2)}
+  c.fillStyle='#161a3a';for(let i=0;i<8;i++){const bx=((i*61-t*.5)%(W+80)+W+80)%(W+80)-60,bh=70+(i*37%60);c.fillRect(bx,H-bh,48,bh)}
+  pipes.forEach(p=>{[[0,p.h],[p.h+GAP,H-p.h-GAP]].forEach(([yy,hh])=>{c.fillStyle='#2a2f55';c.fillRect(p.x,yy,52,hh);c.fillStyle='#3a4070';c.fillRect(p.x,yy,52,4);c.fillRect(p.x,yy+hh-4,52,4);
+    for(let wy=yy+10;wy<yy+hh-12;wy+=18)for(let wx=p.x+7;wx<p.x+46;wx+=14){c.fillStyle=((wx*7+wy*3)%5)<2?'#f3d27a':'#11142b';c.fillRect(wx,wy,8,10)}});
+   if(!p.p&&p.x+52<70-R){p.p=true;sc++;arcScore(sc)}});
+  c.save();c.translate(70,y);c.rotate(Math.max(-.5,Math.min(1.2,v/10)));c.beginPath();c.arc(0,0,R,0,7);c.closePath();c.fillStyle='#000';c.fill();c.clip();if(LOGOIMG.complete)c.drawImage(LOGOIMG,-R,-R,R*2,R*2);c.restore();
+  const hit=y+R>H||pipes.some(p=>70+R>p.x&&70-R<p.x+52&&(y-R<p.h||y+R>p.h+GAP));
+  if(hit)return arcEnd('flappy',sc);raf=requestAnimationFrame(loop)};
+ ARC.stop=()=>{cancelAnimationFrame(raf);unk();cv.onpointerdown=null};arcScore(0);v=J;raf=requestAnimationFrame(loop)}
+
+/* Snake */
+function startSnake(){const cv=$('#arcCv'),N=18,Z=20;cv.width=N*Z;cv.height=N*Z;const c=cv.getContext('2d');
+ let sn=[{x:8,y:9},{x:7,y:9},{x:6,y:9}],dir='r',nd='r',food=null,sc=0,tm;const opp={u:'d',d:'u',l:'r',r:'l'};
+ const place=()=>{do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}while(sn.some(s=>s.x===food.x&&s.y===food.y))};place();
+ const turn=d=>{if(d in opp&&d!==opp[dir])nd=d};ARC.turn=turn;const unk=arcKeys(turn);swipe(cv,turn);
+ const draw=()=>{c.fillStyle='#0d1024';c.fillRect(0,0,N*Z,N*Z);c.font=`${Z-3}px serif`;c.textAlign='center';c.textBaseline='middle';c.fillText('👕',food.x*Z+Z/2,food.y*Z+Z/2+1);sn.forEach((s,i)=>{c.fillStyle=i?(i%2?'#d9a73a':'#b8892a'):'#111';c.fillRect(s.x*Z+1,s.y*Z+1,Z-2,Z-2)});const hd=sn[0];c.font=`${Z-6}px serif`;c.fillText('👑',hd.x*Z+Z/2,hd.y*Z+Z/2+1)};
+ const step=()=>{dir=nd;const h={x:sn[0].x+(dir==='r')-(dir==='l'),y:sn[0].y+(dir==='d')-(dir==='u')};
+  if(h.x<0||h.y<0||h.x>=N||h.y>=N||sn.some(s=>s.x===h.x&&s.y===h.y)){draw();return arcEnd('snake',sc)}
+  sn.unshift(h);if(h.x===food.x&&h.y===food.y){sc++;arcScore(sc);place()}else sn.pop();draw();tm=setTimeout(step,Math.max(110,200-sc*2))};
+ ARC.stop=()=>{clearTimeout(tm);unk();ARC.turn=null};arcScore(0);draw();tm=setTimeout(step,300)}
+
+/* 2048 */
+const EM48={2:'⚽',4:'👟',8:'👕',16:'🎧',32:'🎤',64:'📸',128:'🎬',256:'🚐',512:'🏟️',1024:'🏆'};
+function start2048(){const el=$('#b2048');let b=Array(16).fill(0),sc=0;
+ const add=()=>{const e=b.map((v,i)=>v?-1:i).filter(i=>i>=0);if(e.length)b[e[Math.floor(Math.random()*e.length)]]=Math.random()<.9?2:4};
+ const col={0:'#1a1e3a',2:'#f3ecd9',4:'#efe0b9',8:'#f2b179',16:'#f59563',32:'#f67c5f',64:'#f65e3b',128:'#edcf72',256:'#edcc61',512:'#edc850',1024:'#edc53f',2048:'#d9a73a'};
+ const draw=()=>{el.innerHTML=`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px;background:#0d1024;border-radius:16px">${b.map(v=>`<div style="aspect-ratio:1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;background:${col[v]||'#3c3a32'};color:${v>4?'#fff':'#5a4b2a'}">${v?(v>=2048?`<img src="${LOGO}" style="width:62%;border-radius:50%">`:`<span style="font-size:30px;line-height:1">${EM48[v]||'⭐'}</span>`)+`<small style="font-size:11px;opacity:.8">${v}</small>`:''}</div>`).join('')}</div>`};
+ const line=a=>{a=a.filter(Boolean);for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;sc+=a[i];a.splice(i+1,1)}while(a.length<4)a.push(0);return a};
+ const move=d=>{const old=b.join();for(let k=0;k<4;k++){let idx=[0,1,2,3].map(j=>d==='l'||d==='r'?k*4+j:j*4+k);if(d==='r'||d==='d')idx.reverse();const v=line(idx.map(i=>b[i]));idx.forEach((i,j)=>b[i]=v[j])}
+  if(b.join()!==old){add();arcScore(sc);draw();const can=b.includes(0)||b.some((v,i)=>(i%4<3&&v===b[i+1])||(i<12&&v===b[i+4]));if(!can)arcEnd('g2048',sc)}};
+ const unk=arcKeys(move);swipe(el,move);ARC.stop=()=>{unk()};add();add();sc=0;arcScore(0);draw()}
+
+/* Runner */
+function startRunner(){const cv=$('#arcCv'),W=360,H=240;cv.width=W;cv.height=H;const c=cv.getContext('2d');const GY=200;
+ let y=GY,v=0,obs=[],t=0,sc=0,sp=4,raf,next=60;const OB=['🚧','🛴','🗑️','📦'];
+ const jump=()=>{if(ARC.live&&y>=GY-1)v=-10.5};cv.onpointerdown=e=>{e.preventDefault();jump()};const unk=arcKeys(m=>{if(m==='sp'||m==='u')jump()});
+ const loop=()=>{t++;sp=4+t/600;v+=.6;y=Math.min(GY,y+v);if(y>=GY)v=0;
+  if(--next<=0){obs.push({x:W+10,e:OB[Math.floor(Math.random()*OB.length)]});next=Math.max(38,70+Math.random()*60-t/40)}
+  obs.forEach(o=>o.x-=sp);obs=obs.filter(o=>o.x>-30);if(t%6===0){sc++;arcScore(sc)}
+  c.fillStyle='#0d1024';c.fillRect(0,0,W,H);c.fillStyle='#161a3a';for(let i=0;i<9;i++){const bx=((i*57-t*sp*.3)%(W+60)+W+60)%(W+60)-50,bh=60+(i*41%70);c.fillRect(bx,GY-bh+14,44,bh)}
+  c.fillStyle='#d9a73a';c.fillRect(0,GY+14,W,3);c.fillStyle='#2a2f55';c.fillRect(0,GY+17,W,H);
+  c.font='28px serif';c.textAlign='center';c.textBaseline='bottom';obs.forEach(o=>c.fillText(o.e,o.x,GY+16));
+  c.save();c.translate(60,y+14);c.scale(-1,1);c.fillText('🏃',0,0);c.restore();
+  if(obs.some(o=>Math.abs(o.x-60)<20&&y>GY-24))return arcEnd('runner',sc);raf=requestAnimationFrame(loop)};
+ ARC.stop=()=>{cancelAnimationFrame(raf);unk();cv.onpointerdown=null};arcScore(0);raf=requestAnimationFrame(loop)}
+
+/* Casse-briques */
+function startBrick(){const cv=$('#arcCv'),W=320,H=420;cv.width=W;cv.height=H;const c=cv.getContext('2d');
+ let px=W/2,PW=64,bx=W/2,by=H-60,vx=2.6,vy=-3.6,sc=0,lives=3,lvl=1,raf,bricks=[],held=true;
+ const build=()=>{bricks=[];for(let r=0;r<5;r++)for(let k=0;k<7;k++)bricks.push({x:8+k*44,y:50+r*22,a:true,r})};build();
+ const setX=cx=>{const b=cv.getBoundingClientRect();px=Math.max(PW/2,Math.min(W-PW/2,(cx-b.left)/b.width*W))};
+ cv.onpointermove=e=>setX(e.clientX);cv.onpointerdown=e=>{e.preventDefault();setX(e.clientX);held=false};
+ cv.ontouchmove=e=>{e.preventDefault();setX(e.touches[0].clientX)};
+ const unk=arcKeys(m=>{if(m==='l')px=Math.max(PW/2,px-24);if(m==='r')px=Math.min(W-PW/2,px+24);held=false});
+ const cols=['#d9a73a','#f3d27a','#b8892a','#e0b64f','#8a6a1f'];
+ const loop=()=>{if(held){bx=px;by=H-46}else{bx+=vx;by+=vy}
+  if(bx<6||bx>W-6)vx=-vx;if(by<6)vy=-vy;
+  if(by>H-40&&by<H-30&&Math.abs(bx-px)<PW/2+4&&vy>0){vy=-Math.abs(vy);vx=(bx-px)/(PW/2)*4}
+  if(by>H){lives--;if(lives<=0)return arcEnd('brick',sc);held=true;vx=2.6;vy=-3.6-lvl*.3}
+  for(const b of bricks)if(b.a&&bx>b.x&&bx<b.x+40&&by>b.y&&by<b.y+18){b.a=false;vy=-vy;sc+=10;arcScore(sc);break}
+  if(!bricks.some(b=>b.a)){lvl++;build();held=true;vy=-3.6-lvl*.3}
+  c.fillStyle='#0d1024';c.fillRect(0,0,W,H);bricks.forEach(b=>{if(b.a){c.fillStyle=cols[b.r];c.fillRect(b.x,b.y,40,18)}});
+  c.fillStyle='#fff';c.fillRect(px-PW/2,H-38,PW,8);c.beginPath();c.arc(bx,by,6,0,7);c.fillStyle='#f3d27a';c.fill();
+  c.font='14px sans-serif';c.fillStyle='#fff';c.textAlign='left';c.fillText('❤️'.repeat(lives)+'  Niveau '+lvl,8,22);if(held){c.textAlign='center';c.fillText('Touche pour lancer',W/2,H/2)}
+  raf=requestAnimationFrame(loop)};
+ ARC.stop=()=>{cancelAnimationFrame(raf);unk();cv.onpointermove=cv.onpointerdown=cv.ontouchmove=null};arcScore(0);raf=requestAnimationFrame(loop)}
+
+/* Réflexe */
+function startReflex(){const el=$('#b2048');let tries=[],state='wait',t0=0,tm;
+ const box=(bg,html)=>{el.innerHTML=`<div id="rfx" style="height:340px;border-radius:16px;background:${bg};display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;gap:10px;cursor:pointer">${html}<small>Essai ${Math.min(tries.length+1,5)}/5</small></div>`};
+ const arm=()=>{state='wait';box('#2a2f55','<b style="font-size:24px">Attends le logo…</b><p style="margin:0">Touche dès qu\'il apparaît</p>');tm=setTimeout(()=>{state='go';t0=performance.now();box('#0d1024',`<img src="${LOGO}" style="width:120px;border-radius:50%"><b style="font-size:24px">MAINTENANT !</b>`)},1000+Math.random()*2500)};
+ const tap=e=>{if(!ARC.live)return;e.preventDefault();if(state==='wait'){clearTimeout(tm);state='early';box('#a3322b','<b style="font-size:24px">Trop tôt !</b><p style="margin:0">Touche pour recommencer cet essai</p>');return}
+  if(state==='early'||state==='res'){arm();return}
+  if(state==='go'){const ms=Math.round(performance.now()-t0);tries.push(ms);arcScore(ms+' ms');if(tries.length>=5){const avg=Math.round(tries.reduce((a,b)=>a+b,0)/5);return arcEnd('reflex',avg)}state='res';box('#1d6b45',`<b style="font-size:36px">${ms} ms</b><p style="margin:0">Touche pour l'essai suivant</p>`)}};
+ el.onpointerdown=tap;ARC.stop=()=>{clearTimeout(tm);el.onpointerdown=null};arcScore('—');arm()}
+
+Object.assign(A,{
+ arcOpen(k){UI.arc=k;ARC.live=false;render()},
+ arcBack(){if(ARC.stop)ARC.stop();ARC.live=false;UI.arc=null;render()},
+ arcRefresh(){ARC.live=false;render()},
+ arcGo(){const k=UI.arc;if(ARC.stop)ARC.stop();const o=$('#arcOver');if(o)o.style.display='none';ARC.live=true;({flappy:startFlappy,snake:startSnake,g2048:start2048,runner:startRunner,brick:startBrick,reflex:startReflex})[k]()},
+ defiNew(){sheet(`<h2>⚡ Lancer un défi</h2><p class="demo">Les jeunes jouent pendant le temps choisi. À la fin, le meilleur score gagne les points.</p><label class="f">Jeu<select id="dG">${Object.entries(ARCN).map(([k,t])=>`<option value="${k}">${t.e} ${esc(t.n)}</option>`).join('')}</select></label><label class="f">Durée<select id="dD"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 h</option><option value="180">3 h</option><option value="1440">24 h</option></select></label><label class="f">Points pour le gagnant<input id="dP" type="number" min="1" value="1"></label><button class="btn gold full big" data-a="defiGo">Lancer le défi</button>`)},
+ defiGo(){const k=val('dG'),mn=+val('dD')||30,pts=Math.max(1,+val('dP')||1);add('game',{type:'defi',game:k,host:me.id,status:'play',at:now(),endAt:now()+mn*60000,pts});S.users.filter(u=>u.jeune&&u.role!=='nouveau').forEach(u=>notify(u.id,`⚡ Défi ${ARCN[k].n} pendant ${mn>=60?mn/60+' h':mn+' min'} : le meilleur score gagne +${pts} pt${pts>1?'s':''} !`));closeSheet();render();toast('Défi lancé !')},
+ defiEnd(){const d=defiNow();if(!d)return;d.endAt=now();defiClose(d);render();toast(d.winner?`Gagnant : ${nm(d.winner)}`:'Défi terminé, personne n\'a joué')},
+ arcTab(k){UI.ack=k;render()},
+ snDir(d){if(ARC.turn)ARC.turn(d)}
+});
+
 document.addEventListener('click',e=>{if(e.target.id==='ov')return closeSheet();const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(f){e.preventDefault();if(REAL&&!SAFE.includes(b.dataset.a))return toast('Mode lecture : reviens sur ton compte pour agir');if(OFFLINE&&!SAFE.includes(b.dataset.a)&&b.dataset.a!=='logout')return toast('Hors connexion : réessaie quand tu as du réseau');f(b.dataset.id,b.dataset.v,b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#ov').hidden)closeSheet();if(e.key==='Enter'&&e.target.id&&e.target.id.startsWith('cm-')){e.preventDefault();A.comment(e.target.id.slice(3))}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='authF')return;e.preventDefault();const em=val('aE').toLowerCase(),pw=$('#aP')?$('#aP').value:'',err=$('#aErr'),btn=e.target.querySelector('[type=submit]');err.textContent='';btn.disabled=true;
@@ -977,7 +1117,7 @@ function confetti(){const c=['#d9a73a','#e0468f','#4cc3d6','#4058d6','#fff'],w=d
  if(!window.supabase&&useCache())return;
  if(!window.supabase||CFG.url.startsWith('__')){$('#app').innerHTML='<section class="card"><h2>Appli pas encore configurée</h2><p>Il manque l\'adresse et la clé Supabase dans le fichier.</p></section>';return}
  sb=window.supabase.createClient(CFG.url,CFG.key);
- sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){RECOV=true;if(STARTED)A.newPw()}if(ev==='SIGNED_OUT'){AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;render()}});
+ sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY'){RECOV=true;if(STARTED)A.newPw()}if(ev==='SIGNED_OUT'){AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;UI.arc=null;render()}});
  const {data:{session}}=await sb.auth.getSession();AUTH=session?session.user:null;
  if(AUTH)await start();else render()})();
 }
