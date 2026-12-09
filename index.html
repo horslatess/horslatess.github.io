@@ -269,12 +269,14 @@ function defaults(){const T=[];const t=(pole,title,pts,freq,delai,x={})=>T.push(
 const COLL={game:'games',gact:'gacts',att:'atts',rsvp:'rsvps',tpl:'tpl',run:'runs',prop:'props',help:'helps',notif:'notifs',event:'events',post:'posts',shop:'shop',req:'reqs',tx:'tx',ledger:'ledger'};
 const empty=()=>({games:[],gacts:[],atts:[],rsvps:[],users:[],tpl:[],runs:[],props:[],helps:[],notifs:[],events:[],posts:[],shop:[],reqs:[],tx:[],ledger:[],me:{},cats:null,learned:null,poles:POLES.map(p=>({id:p.id,pts:0}))});
 let S=empty(),me=null,LOADED=false,AUTH=null,sb=null,RECOV=false,STARTED=false,REAL=null,OFFLINE=null;
-const SAFE=['close','tab','goAdm','findM','mv','mf','setPole','adm','jf','bf','bk','tpl','run','openC','bell','exitAs','tuto','reload'];
+const SAFE=['close','tab','goAdm','findM','mv','mf','setPole','adm','jf','bf','bk','tpl','run','openC','bell','exitAs','tuto','reload','profile','hist','arcOpen','arcBack','arcTab','gOpen','gBack','gPeek','bm','bugK','ptab'];
 const IMG={};
 
 const CHEST=[5,5,10,10,10,15,15,20,30];
 function hashN(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
-const chestVal=(uid,k)=>CHEST[hashN(uid+'#'+k)%CHEST.length];
+const CFGD={chestEvery:5,chestVals:[5,5,10,10,10,15,15,20,30],badge:{c:3,r:8,e:15,l:30},top:[[30,40,50,80],[20,25,30,50],[10,15,20,30],[5,8,10,20]],streakDays:7,streakPts:3,gameOn:true,gameVals:[2,3,5],ucExtra:[],tbExtra:[],bacCats:[],gameThr:{flappy:10,snake:15,runner:150,space:300,brick:200,reflex:320}};
+const cfg=()=>{const c=(S.me&&S.me.__cfg&&S.me.__cfg.c)||{};return Object.assign({},CFGD,c,{badge:Object.assign({},CFGD.badge,c.badge||{}),gameThr:Object.assign({},CFGD.gameThr,c.gameThr||{})})};
+const chestVal=(uid,k)=>{const st=((S.me[uid]||{}).chestV||[])[k-1];if(st!=null)return +st;const L=cfg().chestVals;return L[hashN(uid+'#'+k)%L.length]};
 const missionsDone=id=>S.ledger.filter(l=>l.uid===id&&l.n>0&&String(l.why||'').startsWith('Mission')).length;
 const SNAME=['Hiver','Printemps','Été','Automne'];
 const seasonKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(Math.floor(d.getMonth()/3)+1)};
@@ -282,9 +284,9 @@ const seasonName=k=>{const[y,q]=k.split('-');return SNAME[+q-1]+' '+y};
 const PALIERS=[{p:100,r:'1 coffre surprise'},{p:250,r:'1 coffre surprise'}];
 function seasonLedger(id,k){return S.ledger.filter(l=>l.uid===id&&seasonKey(l.at)===k).reduce((a,l)=>a+(+l.n||0),0)}
 function passChests(id){const ks=[...new Set(S.ledger.filter(l=>l.uid===id).map(l=>seasonKey(l.at)))];return ks.reduce((a,k)=>{const v=seasonLedger(id,k);return a+(v>=100?1:0)+(v>=250?1:0)},0)}
-function chestInfo(id){const earned=Math.floor(missionsDone(id)/5)+passChests(id),d=S.me[id]||{},opened=Math.min(+d.chests||0,earned);return{earned,opened,avail:earned-opened,next:5-(missionsDone(id)%5)}}
+function chestInfo(id){const ev=Math.max(1,+cfg().chestEvery||5),earned=Math.floor(missionsDone(id)/ev)+passChests(id),d=S.me[id]||{},opened=Math.min(+d.chests||0,earned);return{earned,opened,avail:earned-opened,next:ev-(missionsDone(id)%ev)}}
 function computePoints(){const L={};const PL={};for(const l of S.ledger){L[l.uid]=(L[l.uid]||0)+(+l.n||0);if(l.pole)PL[l.pole]=(PL[l.pole]||0)+(+l.n||0)}
- for(const u of S.users){if(!u.pole)continue;const c=chestInfo(u.id);let b=0;for(let k=1;k<=c.opened;k++)b+=chestVal(u.id,k);if(b){L[u.id]=(L[u.id]||0)+b;PL[u.pole]=(PL[u.pole]||0)+b}}
+ for(const u of S.users){if(!u.pole)continue;const c=chestInfo(u.id),dd=S.me[u.id]||{};let b=0;for(let k=1;k<=c.opened;k++)b+=chestVal(u.id,k);chestsOf(u.id).forEach(c=>{if(c.open)b+=c.v});b+=(dd.srP||[]).slice(0,+dd.srw||0).reduce((a,x)=>a+(+x),0)+3*Math.max(0,(+dd.srw||0)-(dd.srP||[]).length);if(b){L[u.id]=(L[u.id]||0)+b;PL[u.pole]=(PL[u.pole]||0)+b}}
  const SP={};for(const r of S.reqs)if(r.status!=='refusee')SP[r.who]=(SP[r.who]||0)+Math.max(0,+r.p||0);
  for(const u of S.users){u.earned=Math.max(0,L[u.id]||0);u.points=Math.max(0,u.earned-(SP[u.id]||0))}
  const SK=seasonKey(now()),SPL={};for(const l of S.ledger)if(l.pole&&seasonKey(l.at)===SK)SPL[l.pole]=(SPL[l.pole]||0)+(+l.n||0);
@@ -318,16 +320,47 @@ const tplOf=r=>S.tpl.find(t=>t.id===r.tid);
 const cats=()=>(S.cats&&S.cats.list)||DEFCATS;
 const learned=()=>(S.learned&&S.learned.map)||{};
 function history(id){const out=S.ledger.filter(l=>l.uid===id).map(l=>({n:+l.n,why:l.why||'',at:l.at}));
- const d=S.me[id]||{},c=chestInfo(id);for(let k=1;k<=c.opened;k++)out.push({n:chestVal(id,k),why:'Coffre surprise',at:(d.chestAt||[])[k-1]||0});
+ const d=S.me[id]||{},c=chestInfo(id);for(let k=1;k<=c.opened;k++)out.push({n:chestVal(id,k),why:'Coffre surprise',at:(d.chestAt||[])[k-1]||0});chestsOf(id).filter(c=>c.open).forEach(c=>out.push({n:c.v,why:c.lab+' · '+c.why,at:c.open}));(d.srAt||[]).slice(0,+d.srw||0).forEach((t,i)=>out.push({n:+((d.srP||[])[i]??3),why:'Série 🔥 de connexions',at:t}));
  S.reqs.filter(r=>r.who===id&&r.status!=='refusee').forEach(r=>{const it=S.shop.find(i=>i.id===r.item);out.push({n:-(+r.p||0),why:'Boutique : '+(it?it.n:'récompense'),at:r.at})});
  return out.sort((a,b)=>b.at-a.at)}
-function top4(pid){const m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);const t={};S.ledger.forEach(l=>{if(l.at>=m0.getTime()&&l.n>0&&user(l.uid)?.pole&&user(l.uid).jeune)t[l.uid]=(t[l.uid]||0)+(+l.n)});
- return Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,n])=>({u:user(id),n})).filter(x=>x.u)}
-function badges(u){const L=S.ledger.filter(l=>l.uid===u.id),m=missionsDone(u.id),pen=L.some(l=>l.n<0&&/Pénalité|Retiré/.test(l.why||'')),tk=L.filter(l=>l.n>0&&/tiktok/i.test(l.why||'')).length,pr=L.filter(l=>l.n>0&&/présence|Présent/i.test(l.why||'')).length,tm=S.runs.filter(r=>r.status==='validee'&&((r.proof&&r.proof.credits)||[]).length>1&&r.proof.credits.some(c=>c.uid===u.id)).length;
- const bk=L.filter(l=>l.n>0&&/trésorerie|vente|financement/i.test(l.why||'')).length,ng=L.filter(l=>l.n>0&&/partenaire/i.test(l.why||'')).length,ev=L.filter(l=>l.n>0&&/événement|journée spéciale|sortie/i.test(l.why||'')).length;
- return [[m>=1,"🚀 C'est parti"],[m>=10,'👑 Le/La Boss'],[m>=25,'🔥 El Jefe'],[m>=5&&!pen,'⏱️ Toujours carré'],[tk>=5,'🎬 Roi/Reine du TikTok'],[pr>=3,'🧱 Le/La Pilier'],[tm>=3,'🤝 Collègue en or'],[bk>=3,'💸 Le/La Banquier'],[ng>=3,'📞 Le/La Négociateur'],[ev>=3,"🎉 L'Organisateur"],[u.earned>=300,'🏆 Légende du quartier']].filter(b=>b[0]).map(b=>b[1])}
+function top4(pid){const m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);const t={};S.ledger.forEach(l=>{if(l.at>=m0.getTime()&&user(l.uid)?.pole&&user(l.uid).jeune)t[l.uid]=(t[l.uid]||0)+(+l.n)});
+ return Object.entries(t).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([id,n])=>({u:user(id),n})).filter(x=>x.u)}
+const RAR={c:{n:'Commun',e:'⚪',col:'#9aa3b5',t:[[60,2],[30,3],[10,5]]},r:{n:'Rare',e:'🔵',col:'#3b8bd9',t:[[50,5],[35,8],[15,12]]},e:{n:'Épique',e:'🟣',col:'#9b4fd9',t:[[50,10],[35,15],[15,25]]},l:{n:'Légendaire',e:'🟡',col:'#d9a73a',t:[[50,20],[35,30],[15,50]]}};
+const TOPN=[{n:'Diamant',e:'💎'},{n:'Or',e:'🥇'},{n:'Argent',e:'🥈'},{n:'Bronze',e:'🥉'}];const TOPW=[40,30,20,10];
+const TOPC=new Proxy([],{get:(_,i)=>{if(i==='length')return 4;if(i==='map')return f=>[0,1,2,3].map(j=>f(TOPC[j],j));const j=+i;if(isNaN(j))return undefined;return Object.assign({},TOPN[j],{t:(cfg().top[j]||[]).map((v,x)=>[TOPW[x]||10,+v])})}});
+const pickT=(t,h)=>{let x=h%100;for(const [pc,v] of t){if(x<pc)return v;x-=pc}return t[t.length-1][1]};
+const chanceTxt=t=>t.map(([pc,v])=>`${pc} % : ${v} pts`).join(' · ');
+function badgeDefs(u){const L=S.ledger.filter(l=>l.uid===u.id),pos=L.filter(l=>l.n>0),cnt=re=>pos.filter(l=>re.test(l.why||'')).length,earn=pos.reduce((a,l)=>a+(+l.n),0),m=missionsDone(u.id),pen=L.some(l=>l.n<0&&/Pénalité|Retiré/.test(l.why||''));
+ const cred=r=>r.team.includes(u.id)||((r.proof&&r.proof.credits)||[]).some(c=>c.uid===u.id),vr=S.runs.filter(r=>r.status==='validee'&&cred(r)),tm=vr.filter(r=>((r.proof&&r.proof.credits)||[]).length>1).length,other=vr.filter(r=>u.pole&&r.pole!==u.pole&&r.pole!=='all').length;
+ const sales=S.runs.filter(r=>r.goal&&r.team.includes(u.id)).reduce((a,r)=>a+goalDone(r),0),pres=S.atts.filter(a=>(a.present||[]).includes(u.id)).length;
+ const bym={};S.atts.forEach(a=>{const e=S.events.find(x=>x.id===a.ev);if(!e||!e.date)return;const k=e.date.slice(0,7);bym[k]=bym[k]||{p:0,l:0};if((a.present||[]).includes(u.id))bym[k].p++;if((a.late||[]).includes(u.id))bym[k].l++});
+ const ontime=Object.values(bym).some(x=>x.p>=4&&!x.l),games=new Set(S.gacts.filter(a=>a.t==='score'&&a.uid===u.id).map(a=>a.game)).size,buy=S.reqs.some(r=>r.who===u.id&&r.status!=='refusee'),d=S.me[u.id]||{};
+ return [
+ ['🚀',"C'est parti",'Valider ta 1re mission',m>=1],['⏱️','Toujours carré','5 missions sans aucune pénalité',m>=5&&!pen],['👑','Le/La Boss','10 missions validées',m>=10],['🔥','El Jefe','25 missions validées',m>=25],
+ ['🎬','Roi/Reine du TikTok','5 TikTok validés',cnt(/tiktok/i)>=5],['🤝','Collègue en or','3 missions réussies à plusieurs',tm>=3],['🌍','Touche-à-tout','Aider sur une mission d\'un autre pôle',other>=1],
+ ['💸','Le/La Banquier','3 missions trésorerie, vente ou financement',cnt(/trésorerie|vente|financement/i)>=3],['📞','Le/La Négociateur','3 missions partenaires',cnt(/partenaire/i)>=3],['🎉',"L'Organisateur",'3 missions événement ou sortie',cnt(/événement|journée spéciale|sortie/i)>=3],
+ ['👕',"Vendeur d'or",'Vendre 5 maillots',sales>=5],['⭐',"Esprit d'initiative",'3 initiatives validées',cnt(/^Initiative/)>=3],['💡','Idée en or','Une idée devenue mission',cnt(/^Idée transformée/)>=1],
+ ['🧱','Le/La Pilier','10 présences confirmées',pres>=10],['⏰','Jamais en retard','4 samedis présent sans retard dans un mois',ontime],
+ ['🔥','En feu','Série de 7 jours de connexion',(+d.best||0)>=7],['💎','Fidèle HLT','Série de 30 jours de connexion',(+d.best||0)>=30],
+ ['🎮','Gamer','Un record dans 3 jeux solo',games>=3],['🏅','Champion','Gagner un défi de jeu',cnt(/^Défi/)>=1],['🛍️','Premier achat','Échanger une récompense à la boutique',buy],
+ ['💯','Centurion','100 pts gagnés au total',earn>=100],['🏆','Légende du quartier','300 pts gagnés au total',earn>=300]
+ ].map(([e,n,h,ok])=>({e,n,h,ok:!!ok,t:e+' '+n,r:BRAR[n]||'c'}))}
+const BRAR={"C'est parti":'c','Touche-à-tout':'c','Idée en or':'c','En feu':'c','Gamer':'c','Premier achat':'c','Toujours carré':'r','Le/La Boss':'r','Roi/Reine du TikTok':'r','Collègue en or':'r','Le/La Banquier':'r','Le/La Négociateur':'r',"L'Organisateur":'r',"Esprit d'initiative":'r','Le/La Pilier':'r','Champion':'r','Centurion':'r','El Jefe':'e',"Vendeur d'or":'e','Jamais en retard':'e','Fidèle HLT':'l','Légende du quartier':'l'};
+function badges(u){return badgeDefs(u).filter(b=>b.ok).map(b=>b.t)}
+const titleOf=u=>'';
+const nmT=id=>{const u=user(id);if(!u)return esc(nm(id));const t=titleOf(u);return esc(u.name)+(t?` <small class="mute">· ${esc(t)}</small>`:'')};
+const BPTS=new Proxy({},{get:(_,r)=>+cfg().badge[r]||0});const bVal=(id,b)=>BPTS[b.r];
+const monthTop=mk=>{const t={};S.ledger.forEach(l=>{if(l.at&&monthKey(l.at)===mk&&user(l.uid)?.jeune&&user(l.uid).pole)t[l.uid]=(t[l.uid]||0)+(+l.n)});return Object.entries(t).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0])};
+const pastMonths=()=>{const ts=S.ledger.map(l=>l.at).filter(Boolean);if(!ts.length)return [];const cur=monthKey(now()),out=[];const d=new Date(Math.min(...ts));d.setDate(1);while(monthKey(d.getTime())!==cur){out.push(monthKey(d.getTime()));d.setMonth(d.getMonth()+1)}return out};
+const tVal=(id,mk,rk)=>pickT(TOPC[rk].t,hashN(id+'#T'+mk));
+function chestsOf(id){const u=user(id),d=S.me[id]||{},bo=d.bopen||{},to=d.topen||{},L=[];if(!u||!u.jeune)return L;
+ const ov=(o,dv)=>o&&typeof o==='object'?[o.at,+o.v]:[o,dv];
+ badgeDefs(u).filter(b=>b.ok).forEach(b=>{const [at,v]=ov(bo[b.n],bVal(id,b));L.push({k:'b:'+b.n,kind:'b',b,lab:`Badge ${b.t}`,why:`Badge ${RAR[b.r].n.toLowerCase()}`,v,open:at})});
+ const gw=d.gwin||{},go=d.gopen||{},GV=cfg().gameVals;Object.keys(gw).forEach(key=>{const [g,mk]=key.split('|');if(!ARCN[g])return;const [at,v]=ov(go[key],GV[hashN(id+'#G'+key)%GV.length]);L.push({k:'g:'+key,kind:'g',key,lab:`🎮 Coffre jeu`,why:`Bon score à ${ARCN[g].n} (${MOIS(new Date(mk+'-01').getTime())})`,t:GV.map(x=>[Math.round(100/GV.length),+x]),v,open:at})});
+ pastMonths().forEach(mk=>{const rk=monthTop(mk).indexOf(id);if(rk>=0){const [at,v]=ov(to[mk],tVal(id,mk,rk));L.push({k:'t:'+mk,kind:'t',mk,rk,lab:`${TOPC[rk].e} Coffre ${TOPC[rk].n}`,why:`Top ${rk+1} de ${MOIS(new Date(mk+'-01').getTime())}`,t:TOPC[rk].t,v,open:at})}});return L}
+const bchestInfo=id=>{const L=chestsOf(id);return {list:L,avail:L.filter(c=>!c.open).length}};
 const badgeRow=u=>{const b=badges(u);return b.length?`<div class="mates">${b.map(x=>`<span class="mate bdg">${esc(x)}</span>`).join('')}</div>`:''};
-const top4Html=pid=>{const t=top4(pid);return `<section class="card"><h2>Top 4 du mois · tous pôles</h2>${t.length?t.map((x,i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${esc(x.u.name)} <small class="mute">${esc(P(x.u.pole).s)}</small></span><b>+${x.n} pts</b></div>`).join(''):'<p class="empty">Personne encore ce mois-ci. Lance-toi !</p>'}</section>`};
+const top4Html=pid=>{const t=top4(pid);return `<section class="card"><h2>Top 4 du mois · tous pôles</h2>${t.length?t.map((x,i)=>`<div class="row sp"><span><b class="medal">${i+1}</b> ${nmT(x.u.id)} <small class="mute">${esc(P(x.u.pole).s)}</small></span><b>+${x.n} pts</b></div>`).join(''):'<p class="empty">Personne encore ce mois-ci. Lance-toi !</p>'}</section>`};
 const meDoc=()=>S.me[me.id]||(S.me[me.id]={id:'me_'+me.id,k:'me',uid:me.id,tuto:false,abandons:{}});
 const level=u=>{let l=LEVELS[0],nx=LEVELS[1];for(let i=0;i<LEVELS.length;i++){if(u.earned>=LEVELS[i].m){l=LEVELS[i];nx=LEVELS[i+1]||null}}return{l,nx}};
 const ACTIVE=['recrute','encours','attente','refusee'];
@@ -365,13 +398,22 @@ function saleApply(r,x,by){if(x.status!=='attente')return;x.status='ok';x.by=by;
  if(d===r.goal){gain(u,r.pts,'Mission : '+r.title);notify(r.team[0],`🎉 Objectif atteint : « ${r.title} » +${r.pts} pts`)}
  else if(d>r.goal&&r.extra){gain(u,r.extra,'Bonus vente : '+r.title);notify(r.team[0],`+${r.extra} pts : ${r.unit||'unité'} en plus vendu(e) !`)}
  else notify(r.team[0],`Vente validée : ${d}/${r.goal} pour « ${r.title} »`)}
+function tickStreak(){if(!me||!me.jeune||REAL||OFFLINE||!LOADED)return;const d=meDoc(),td=ymd(new Date());if(d.lastDay===td)return;const y=new Date();y.setDate(y.getDate()-1);d.streak=d.lastDay===ymd(y)?(+d.streak||0)+1:1;d.best=Math.max(+d.best||0,d.streak);d.lastDay=td;
+ const SD=Math.max(1,+cfg().streakDays||7),SPt=+cfg().streakPts||0;if(SPt&&d.streak%SD===0){d.srw=(+d.srw||0)+1;d.srAt=(d.srAt||[]).concat(now());d.srP=(d.srP||[]).concat(SPt);setTimeout(()=>{toast(`🔥 ${d.streak} jours d'affilée : +${SPt} pts !`);confetti&&confetti()},600)}persist(d);computePoints()}
 function ensureWeekly(){if(!canAg()||REAL||OFFLINE||!LOADED)return;const sat=satOf(now()),id='ev_hlt_'+sat;if(!S.events.some(e=>e.id===id)){add('event',{id,title:'Hors la Tess',date:sat,time:'14:00',place:'À préciser',desc:'',weekly:1}).rsvp={}}}
 function ensureGoals(){if(!me||!me.jeune||REAL||OFFLINE||!LOADED)return;S.tpl.filter(t=>t.goal&&t.pole==='all').forEach(t=>{if(!S.runs.some(r=>r.tid===t.id&&r.team.includes(me.id)))add('run',{tid:t.id,pole:me.pole,title:t.title,pts:finalPts(t),places:1,team:[me.id],status:'encours',at:now(),dl:deadline(t),refusals:0,goal:t.goal,extra:t.extra||0,unit:t.unit||'unité',sales:[]})})}
 function validateRun(r,by){if(r.status!=='attente')return;Object.assign(r,{status:'validee',by,validatedAt:now()});persist(r);
  const cr=r.proof&&r.proof.credits;if(cr&&cr.length){cr.forEach(c=>{if(!c.uid||!user(c.uid))return;gain(user(c.uid),c.p,`Mission : ${r.title} (${c.n})`);notify(c.uid,`+${c.p} pts : ${c.n} pour « ${r.title} »`)});return}
  r.team.forEach(id=>{gain(user(id),r.pts,'Mission : '+r.title);notify(id,`Mission validée${by==='auto'?' automatiquement':''} : « ${r.title} » +${r.pts} pts`)})}
 function failRun(r,why){const pen=Math.ceil(r.pts/2);r.team.forEach(id=>{gain(user(id),-pen,'Pénalité : '+r.title);notify(id,`−${pen} pts : « ${r.title} » (${why}). La mission retourne dans la banque.`)});Object.assign(r,{status:'echec',pen,why});persist(r)}
-function autoRun(){if(REAL||!isAdmin())return;let n=0;
+function migrate1(){if(!LOADED||REAL||!isAdmin()||(S.me.__sys||{}).mig1||!S.tpl.length)return;
+ const P1=[[/tiktok/i,{pts:5,cap:12}],[/concept de vidéo/i,{cap:3}],[/proposer 5 sorties/i,{pts:10,cap:1}],[/réservation/i,{cap:1}],[/jeu autour de la sortie/i,{pts:10,cap:1}],[/retour avec le groupe/i,{cap:1}],[/fiche projet/i,{cap:2}],[/planning d.un projet/i,{cap:1}],[/financement/i,{cap:2}],[/occuper d.une vente/i,{cap:2}],[/mini projet/i,{pts:25}],[/contacter 3 partenaires/i,{cap:3}],[/trouver un partenaire/i,{cap:1}],[/préparer un événement/i,{pts:25}]];
+ S.tpl.forEach(t=>{const m=P1.find(([re])=>re.test(t.title||''));if(m){Object.assign(t,m[1]);persist(t)}});
+ [['pro','Tenir la caisse / le budget du samedi',5,'hebdo',0],['par','Relancer un partenaire',5,'hebdo',0],['par','Bilan des partenaires du mois',10,'mensuel',0],['par','Démarcher un sponsor pour un événement',20,'libre',1]].forEach(([pole,title,pts,freq,cap])=>{if(!S.tpl.some(t=>t.title===title))add('tpl',{pole,title,pts,freq,delai:'s1',places:1,cap,star:false})});
+ const mx=Math.max(1,...S.shop.map(it=>+it.p||0));S.shop.forEach(it=>{const o=+it.p||0,r=o/mx,np=r<=.25?50:r<=.5?150:r<=.8?200:500;if(np!==o){it.p=np;persist(it)}});
+ if(!S.shop.some(it=>it.p>=500))add('shop',{n:"Gros lot de l'année (à définir)",p:500,stock:1,cost:0});
+ const sys={id:'me___sys',k:'me',uid:'__sys',mig1:now()};S.me.__sys=sys;persist(sys);computePoints();setTimeout(()=>toast('Boutique et missions rééquilibrées ✓'),800)}
+function autoRun(){if(REAL||!isAdmin())return;let n=0;migrate1();
  S.games.filter(x=>x.type==='defi'&&x.status!=='end'&&now()>=x.endAt).forEach(defiClose);
  [...S.gacts.filter(a=>a.t!=='score'&&now()-(a.at||0)>2*864e5),...S.games.filter(x=>now()-(x.at||0)>2*864e5)].slice(0,150).forEach(removeDoc);
  for(const r of S.runs){
@@ -435,7 +477,7 @@ function vHome(){const rem=reminders();
   <div class="bp">${me.points}<small>pts</small></div>
 <button class="btn sm" style="background:#ffffff1f;color:#f6efe0;justify-self:start" data-a="hist">Voir l'historique de mes points</button></section>
  ${(()=>{const c=chestInfo(me.id);return c.avail>0?`<button class="card chest" data-a="openChest"><span class="gift">🎁</span><div><b>${c.avail>1?c.avail+' coffres surprise':'Coffre surprise'} à ouvrir !</b><small>Appuie pour découvrir ton gain</small></div></button>`:`<p class="demo" style="text-align:center">🎁 Encore ${c.next} mission${c.next>1?'s':''} validée${c.next>1?'s':''} avant ton prochain coffre surprise</p>`})()}
- <button class="btn gold big full" data-a="findM">Trouver une mission</button><button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux${(S.games.some(x=>GT[x.type]&&x.status!=='end'&&now()-x.at<6*3600000)||!!defiNow())?' · partie en cours':''}</button>${remList(rem)}
+ ${(()=>{const d=S.me[me.id]||{},t=titleOf(me),bc=bchestInfo(me.id),nb=badges(me).length;return `<button class="card" data-a="profile" style="display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer;width:100%"><span class="av" style="--pc:${P(me.pole).c};width:52px;height:52px;font-size:22px;flex:none">${esc(me.name[0]||"?")}</span><div style="flex:1"><b style="font-size:18px">${esc(me.name)}</b><br><small class="mute">${nb} badge${nb>1?"s":""} · voir mon profil</small>${bc.avail?`<br><small style="color:var(--gold)"><b>🎁 ${bc.avail} récompense${bc.avail>1?"s":""} à récupérer !</b></small>`:""}</div><div style="text-align:center"><b style="font-size:22px">🔥${+d.streak||0}</b><br><small class="mute">jours</small></div></button>`})()}<button class="btn gold big full" data-a="findM">Trouver une mission</button><button class="btn ghost full" data-a="tab" data-id="games">🎮 Jeux${(S.games.some(x=>GT[x.type]&&x.status!=='end'&&now()-x.at<6*3600000)||!!defiNow())?' · partie en cours':''}</button>${remList(rem)}
  ${nxt?`<section class="card"><div class="sec" style="margin:0"><h2>À faire</h2><span class="mute">${act.length} en cours</span></div>${runCard(nxt)}</section>`:''}
  ${(()=>{const e=nextEvent();return e?`<button class="card next" data-a="tab" data-id="agenda" style="text-align:left;cursor:pointer"><span class="ico">${svg('agenda')}</span><div><small>${e.weekly?'Ce samedi':'Prochain événement'}</small><b>${esc(e.title)}</b><small>${fmtD(e.date)} · ${esc(e.time)} · ${esc(e.place)}</small>${e.desc?`<p style="margin:6px 0 0">${esc(e.desc)}</p>`:e.weekly?'<p class="mute" style="margin:6px 0 0">Programme pas encore écrit.</p>':''}</div></button>`:''})()}
  <section class="card"><div class="row sp"><h2><span class="pdot" style="--c:${P(me.pole).c};width:14px;height:14px"></span>${esc(P(me.pole).n)}</h2><span class="st">${pos}${pos===1?'er':'e'} sur 4</span></div>${ranking(me.pole)}<p class="demo">Chaque point gagné compte pour toi et pour ton pôle. La boutique ne fait jamais baisser le pôle.</p></section>
@@ -493,6 +535,10 @@ function vValider(){const wait=S.runs.filter(r=>r.status==='attente').sort((a,b)
  <div class="sec"><h2>Preuves</h2><span class="mute">${wait.length}</span></div>
  <div class="list">${wait.map(r=>`<article class="vc"><div class="row sp"><span class="st"><span class="pdot" style="--c:${P(r.pole).c}"></span>${esc(P(r.pole).s)}</span><span class="st wait">auto dans ${Math.max(0,48-hrs(now()-r.submittedAt))} h</span></div>
   <h3>${esc(r.title)}</h3><p class="meta">${r.team.map(i=>esc(nm(i))).join(', ')} · +${r.pts} pts${r.refusals?' · déjà refusée 1 fois':''}</p>${proofHtml(r.proof)}
+  ${(()=>{const cur=new Set([...r.team,...((r.proof&&r.proof.credits)||[]).map(c=>c.uid).filter(Boolean)]),js=S.users.filter(u=>u.jeune&&u.role!=='nouveau').sort((a,b)=>(a.pole===r.pole?0:1)-(b.pole===r.pole?0:1)||a.name.localeCompare(b.name));return `<details class="adj"><summary class="mute">✏️ Changer les points, les jeunes ou répondre</summary>
+  <label class="f">Points pour chaque jeune<input id="vp-${esc(r.id)}" type="number" min="0" value="${r.pts}"></label>
+  <p class="demo" style="margin:6px 0 2px">Jeunes qui reçoivent les points :</p>${js.map(u=>`<label class="chk"><input type="checkbox" class="vx-${esc(r.id)}" value="${esc(u.id)}" ${cur.has(u.id)?'checked':''}> ${esc(u.name)}${u.pole!==r.pole?` <small class="mute">(${esc(P(u.pole).s)})</small>`:''}</label>`).join('')}
+  <label class="f">Message (facultatif)<textarea id="vm-${esc(r.id)}" rows="2" maxlength="300" placeholder="Ex. : Bien joué, mais la prochaine fois mettez tout le groupe"></textarea></label></details>`})()}
   <div class="row"><button class="btn ok" data-a="valR" data-id="${esc(r.id)}">Valider</button><button class="btn ghost" data-a="refR" data-id="${esc(r.id)}">Refuser</button></div></article>`).join('')||'<p class="empty">Aucune preuve en attente.</p>'}</div>
  ${props.length?`<div class="sec"><h2>Missions proposées</h2><span class="mute">${props.length}</span></div><div class="list">${props.map(p=>`<article class="vc"><h3>${esc(p.title)}</h3><p class="meta">Par ${esc(nm(p.who))} pour ${esc(P(p.pole).s)} · ${p.places>1?`à ${p.places}`:'solo'} · ${esc(DELAI[p.delai]||'')} · ${esc(FREQ[p.freq]||'')}</p>${p.note?`<p>${esc(p.note)}</p>`:''}
   <label class="f">Points (estimés : ${+p.pts||0})<input id="pp-${esc(p.id)}" type="number" min="1" value="${+p.pts||10}"></label><div class="row"><button class="btn ok" data-a="accP" data-id="${esc(p.id)}">Accepter (+5 pts à ${esc(nm(p.who))})</button><button class="btn ghost" data-a="rejP" data-id="${esc(p.id)}">Refuser</button></div></article>`).join('')}</div>`:''}
@@ -537,16 +583,28 @@ function vBudget(){const T=S.tx,rec=T.filter(t=>t.kind==='recette').reduce((a,t)
  <div class="chips">${['Toutes',...cats().map(c=>c.n),...RCATS].filter((v,i,a)=>a.indexOf(v)===i).map(c=>`<button class="chip ${UI.bf===c?'on':''}" data-a="bf" data-id="${esc(c)}">${esc(c)}</button>`).join('')}</div>
  <div>${L.map(t=>`<button class="tx" data-a="txd" data-id="${esc(t.id)}"><b>${esc(t.label)}</b><span class="am ${t.kind==='recette'?'in':''}">${t.kind==='recette'?'+':'−'}${eur(t.amount)}</span><small>${fmtD(t.date)} · ${esc(t.cat)}${t.pole?' · '+esc(P(t.pole).s):''}${t.imgId||t.pdf?' · justificatif':''}</small></button>`).join('')||'<p class="empty">Aucun mouvement.</p>'}</div></section>
  <p class="demo">Visible uniquement par les admins.</p>`}
+function vReglages(){const C=cfg(),L=a=>a.join(', ');
+ return `<p class="demo">Tout ce qui donne des points en dehors des missions. Les coffres déjà ouverts gardent leur valeur ; les changements comptent pour les prochains.</p>
+ <section class="card"><h3>🎁 Coffre surprise (missions)</h3><label class="f">1 coffre toutes les … missions validées<input id="cfE" type="number" min="1" value="${C.chestEvery}"></label><label class="f">Gains possibles (pts, séparés par des virgules)<input id="cfV" value="${L(C.chestVals)}"></label><p class="demo">Chaque valeur a la même chance. Mets une valeur plusieurs fois pour la rendre plus fréquente.</p></section>
+ <section class="card"><h3>🏅 Points des badges</h3><div class="g2">${Object.entries(RAR).map(([k,r])=>`<label class="f">${r.n}<input id="cfB${k}" type="number" min="0" value="${C.badge[k]}"></label>`).join('')}</div></section>
+ <section class="card"><h3>🏆 Coffres du top 4 du mois</h3><p class="demo">4 gains possibles par coffre, avec 40 %, 30 %, 20 % et 10 % de chance.</p>${TOPN.map((t,i)=>`<label class="f">${t.e} ${t.n} (${i+1}${i?'e':'er'})<input id="cfT${i}" value="${L(C.top[i]||[])}"></label>`).join('')}</section>
+ <section class="card"><h3>🔥 Série de connexions</h3><div class="g2"><label class="f">Tous les … jours<input id="cfSD" type="number" min="1" value="${C.streakDays}"></label><label class="f">Points gagnés (0 = désactivé)<input id="cfSP" type="number" min="0" value="${C.streakPts}"></label></div></section>
+ <section class="card"><h3>🎮 Coffre des jeux solo</h3><label class="chk"><input type="checkbox" id="cfGO" ${C.gameOn?'checked':''}> Activé (1 coffre par jeu et par mois)</label><label class="f">Gains possibles (pts)<input id="cfGV" value="${L(C.gameVals)}"></label><p class="demo">Score à atteindre pour gagner le coffre (0 = pas de coffre pour ce jeu) :</p><div class="g2">${Object.entries(ARCN).map(([k,t])=>`<label class="f">${t.e} ${esc(t.n)}${t.low?' (ms max)':''}<input id="cfG_${k}" type="number" min="0" value="${+C.gameThr[k]||0}"></label>`).join('')}</div></section>
+ <section class="card"><h3>🎲 Mots des jeux de groupe</h3><p class="demo">Ajoute tes mots : ils s'ajoutent à ceux déjà dans l'appli (${UC_PAIRS.length} paires Undercover, ${TABOO.length} cartes Mot interdit).</p>
+ <label class="f">Undercover : une paire par ligne (mot des civils / mot de l'undercover)<textarea id="cfUC" rows="5" placeholder="Kebab / Tacos&#10;Ivry / Vitry">${esc((C.ucExtra||[]).map(p=>p.join(' / ')).join('\n'))}</textarea></label>
+ <label class="f">Mot interdit : une carte par ligne (mot : 4 ou 5 mots interdits)<textarea id="cfTB" rows="5" placeholder="Hors la Tess : samedi, jeunes, Ivry, sortie, groupe">${esc((C.tbExtra||[]).map(c=>c[0]+' : '+c[1].join(', ')).join('\n'))}</textarea></label>
+ <label class="f">Petit bac : tes catégories, une par ligne (vide = catégories de base)<textarea id="cfBC" rows="4" placeholder="${esc(BAC_CATS.join('\n'))}">${esc((C.bacCats||[]).join('\n'))}</textarea></label></section>
+ <button class="btn gold full big" data-a="saveCfg">Enregistrer les réglages</button><button class="btn ghost full" style="margin-top:8px" data-a="resetCfg">Remettre les réglages par défaut</button>`}
 function vAdmin(){if(!isAdmin()){UI.tab='home';return vHome()}const p=pendingCount();
- return `<div class="chips">${[['valider',`Valider${p?` (${p})`:''}`],['poles','Pôles'],['banque','Banque'],['membres','Membres'],['bilan','Bilan'],['budget','Budget']].map(([k,l])=>`<button class="chip ${UI.adm===k?'on':''}" data-a="adm" data-id="${k}">${l}</button>`).join('')}</div>
- ${({valider:vValider,poles:vPoles,banque:vBanque,membres:vMembres,budget:vBudget,bilan:vBilan}[UI.adm]||vValider)()}`}
+ return `<div class="chips">${[['valider',`Valider${p?` (${p})`:''}`],['poles','Pôles'],['banque','Banque'],['membres','Membres'],['bilan','Bilan'],['budget','Budget'],['reglages','⚙️ Réglages']].map(([k,l])=>`<button class="chip ${UI.adm===k?'on':''}" data-a="adm" data-id="${k}">${l}</button>`).join('')}</div>
+ ${({valider:vValider,poles:vPoles,banque:vBanque,membres:vMembres,budget:vBudget,bilan:vBilan,reglages:vReglages}[UI.adm]||vValider)()}`}
 function vBilan(){const off=UI.bm||0,d0=new Date();d0.setDate(1);d0.setMonth(d0.getMonth()-off);const mk=monthKey(d0.getTime()),inM=t=>t&&monthKey(t)===mk;
  const L=S.ledger.filter(l=>inM(l.at)),gains=L.filter(l=>l.n>0),act=new Set(gains.map(l=>l.uid)).size,mis=gains.filter(l=>/^Mission/.test(l.why||''));
  const evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)),att=S.atts.filter(a=>a.ev&&evs.some(e=>e.id===a.ev)),jeunes=S.users.filter(u=>u.jeune&&u.role!=='nouveau');
  const pres=att.length&&jeunes.length?Math.round(att.reduce((a,x)=>a+(x.present||[]).length,0)/(att.length*jeunes.length)*100):null;
  const allPres=att.length?jeunes.filter(u=>att.every(a=>(a.present||[]).includes(u.id))):[],bdone=S.atts.some(a=>a.bonus===mk);
  const tx=S.tx.filter(t=>t.date&&t.date.startsWith(mk)),rec=tx.filter(t=>t.kind==='recette').reduce((a,t)=>a+t.amount,0),dep=tx.filter(t=>t.kind==='depense').reduce((a,t)=>a+t.amount,0);
- const tops={};gains.forEach(l=>tops[l.uid]=(tops[l.uid]||0)+(+l.n));const top=Object.entries(tops).sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const tops={};L.forEach(l=>tops[l.uid]=(tops[l.uid]||0)+(+l.n));const top=Object.entries(tops).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,5);
  
  const byP=POLES.map(p=>[p.s,mis.filter(l=>l.pole===p.id).length]);const nm2=MOIS(d0.getTime())+' '+d0.getFullYear();
  return `<div class="chips"><button class="chip ${off===0?'on':''}" data-a="bm" data-id="0">Ce mois</button><button class="chip ${off===1?'on':''}" data-a="bm" data-id="1">Mois dernier</button><button class="chip ${off===2?'on':''}" data-a="bm" data-id="2">Il y a 2 mois</button></div>
@@ -591,7 +649,7 @@ function render(){if(typeof ARC!=='undefined'&&ARC.live){if(UI.tab==='games'&&UI
  if(!me){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML='<section class="hero"><h1 style="font-size:30px;color:var(--gold)">Connexion…</h1><p>Si ça dure, actualise la page.</p><button class="btn gold" data-a="reload">Actualiser</button></section><button class="btn ghost full" data-a="logout">Se déconnecter</button>';return}
  if(!isMember()){$('#top').hidden=true;$('#nav').innerHTML='';$('#app').innerHTML=vWait();return}
  if(!tabsFor().includes(UI.tab)&&UI.tab!=='games')UI.tab='home';
- ensureGoals();ensureWeekly();
+ ensureGoals();ensureWeekly();tickStreak();
  $('#top').hidden=false;$('#top').innerHTML=vTop();
  const keep={};let foc=null;if(UI.tab==='games'){document.querySelectorAll('#app input[id],#app textarea[id]').forEach(e=>{if(e.type!=='checkbox')keep[e.id]=e.value});if(document.activeElement&&document.activeElement.id)foc=document.activeElement.id}
  $('#app').innerHTML=({home:vHome,missions:vMissions,agenda:vAgenda,journal:vJournal,shop:vShop,admin:vAdmin,games:vGames}[UI.tab]||vHome)();
@@ -634,14 +692,34 @@ const A={
  mv(id){UI.mv=id;render()},mf(id){UI.mf=id;render()},setPole(id){UI.pole=id;render()},adm(id){UI.adm=id;render()},jf(id){UI.jf=id;render()},bf(id){UI.bf=id;render()},bk(id){UI.bk=id;render()},
  bell(){const L=myNotifs().slice(0,30),rem=reminders();sheet(`<h2>Notifications</h2>${remList(rem)}<div>${L.map(n=>`<div class="nt ${n.read?'':'new'}"><b>${n.read?'':'● '}</b>${esc(n.text)}<small>${new Date(n.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small></div>`).join('')||'<p class="empty">Rien de nouveau.</p>'}</div>`);
   if(REAL)return;const unread=L.filter(n=>!n.read&&n.to===me.id);unread.forEach(n=>n.read=true);persist(...unread);if(isAdmin()){const ad=L.filter(n=>!n.read&&n.to==='admins');ad.forEach(n=>n.read=true);persist(...ad)}$('#top').innerHTML=vTop()},
- profile(){const lv=me.jeune;sheet(`<h2>Mon espace</h2><p><b>${esc(me.name)}</b></p><p class="mute">${esc(me.email||'')} · ${me.pole?esc(P(me.pole).n):'Admin'}${me.role==='admin'&&me.pole?' · admin':''}</p>
-  ${lv?(()=>{const mk=ymd(new Date()).slice(0,7),evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)&&S.atts.some(a=>a.ev===e.id)),atts=S.atts.filter(a=>evs.some(e=>e.id===a.ev)),pres=atts.filter(a=>(a.present||[]).includes(me.id)).length,late=atts.filter(a=>(a.late||[]).includes(me.id)).length,done=S.runs.filter(r=>r.status==='validee'&&(r.team.includes(me.id)||((r.proof&&r.proof.credits)||[]).some(c=>c.uid===me.id))).sort((a,b)=>(b.validatedAt||0)-(a.validatedAt||0)),buys=S.reqs.filter(r=>r.who===me.id).sort((a,b)=>b.at-a.at).slice(0,5);
-   return `<div class="kv"><span>Mes points</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b><span>Présences ce mois</span><b>${pres}/${atts.length}${late?` · ${late} retard${late>1?'s':''}`:''}</b><span>Missions réussies</span><b>${done.length}</b></div>
-   <button class="btn ghost full" data-a="hist">Historique de mes points</button>
-   <h3>Mes badges</h3>${badges(me).length?badgeRow(me):'<p class="mute">Pas encore de badge. Fais ta première mission !</p>'}
-   ${done.length?`<h3>Dernières missions</h3>${done.slice(0,5).map(r=>`<div class="nt">${esc(r.title)}<small>${r.validatedAt?new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):''}</small></div>`).join('')}`:''}
-   ${buys.length?`<h3>Mes achats</h3>${buys.map(q=>{const it=S.shop.find(i=>i.id===q.item);return `<div class="nt">${esc(it?it.n:'Article')} · ${q.p} pts<small>${q.status==='attente'?'En attente':q.status==='refusee'?'Refusé (points rendus)':'Donné'}</small></div>`}).join('')}`:''}`})():''}
-  <button class="btn ghost full" data-a="bug">🐞 Signaler un bug ou une idée</button><button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
+ profile(){const lv=me.jeune;if(!lv){sheet(`<h2>Mon espace</h2><p><b>${esc(me.name)}</b></p><p class="mute">${esc(me.email||'')} · Admin</p><button class="btn ghost full" data-a="bug">🐞 Signaler un bug ou une idée</button><button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`);return}
+ if(UI.ptab==null)UI.ptab='badges';const d=S.me[me.id]||{},defs=badgeDefs(me),got=defs.filter(b=>b.ok),bc=bchestInfo(me.id),t=titleOf(me),mk=ymd(new Date()).slice(0,7),evs=S.events.filter(e=>e.date&&e.date.startsWith(mk)&&S.atts.some(a=>a.ev===e.id)),atts=S.atts.filter(a=>evs.some(e=>e.id===a.ev)),pres=atts.filter(a=>(a.present||[]).includes(me.id)).length,late=atts.filter(a=>(a.late||[]).includes(me.id)).length;
+  const done=S.runs.filter(r=>r.status==='validee'&&(r.team.includes(me.id)||((r.proof&&r.proof.credits)||[]).some(c=>c.uid===me.id))).sort((a,b)=>(b.validatedAt||0)-(a.validatedAt||0)),ptsOf=r=>{const c=((r.proof&&r.proof.credits)||[]).find(c=>c.uid===me.id);return c?c.p:r.goal?'':r.pts},buys=S.reqs.filter(r=>r.who===me.id).sort((a,b)=>b.at-a.at);
+  const recs=Object.keys(ARCN).map(k=>[k,myBest(k)]).filter(x=>x[1]);
+  sheet(`<div style="display:flex;align-items:center;gap:14px"><span class="av" style="--pc:${P(me.pole).c};width:64px;height:64px;font-size:28px;flex:none">${esc(me.name[0]||'?')}</span><div><h2 style="margin:0">${esc(me.name)}</h2><p class="mute" style="margin:2px 0">${esc(P(me.pole).n)}</p><b>🔥 ${+d.streak||0} jour${(+d.streak||0)>1?'s':''} d'affilée</b> <small class="mute">(record ${+d.best||0})</small></div></div>
+  <p class="demo">Connecte-toi chaque jour : tous les ${cfg().streakDays} jours d'affilée, +${cfg().streakPts} pts. Si tu rates un jour, la série repart à 1.</p>
+  <div class="tiles"><div class="tile"><b>${me.points}</b><span>points</span></div><div class="tile"><b>${done.length}</b><span>missions</span></div><div class="tile"><b>${got.length}/${defs.length}</b><span>badges</span></div><div class="tile"><b>${pres}/${atts.length}</b><span>présences${late?` · ${late} retard${late>1?'s':''}`:''}</span></div></div>
+  ${bc.list.filter(c=>!c.open).map(c=>`<button class="card chest" data-a="openMyst" data-id="${esc(c.k)}" style="width:100%"><span class="gift">${c.kind==='b'?c.b.e:c.kind==='g'?'🎮':TOPC[c.rk].e}</span><div><b>${c.kind==='b'?`+${c.v} pts à récupérer`:`${esc(c.lab)} à ouvrir !`}</b><small>${c.kind==='b'?`${esc(c.b.n)} · badge ${esc(RAR[c.b.r].n.toLowerCase())}`:esc(c.why)}</small></div></button>`).join('')}
+  <div class="chips">${[['badges','🏅 Badges'],['coffres','🎁 Coffres'],['missions','📜 Missions'],['plus','📊 Plus']].map(([k,l])=>`<button class="chip ${UI.ptab===k?'on':''}" data-a="ptab" data-id="${k}">${l}</button>`).join('')}</div>
+  ${UI.ptab==='badges'?`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">${defs.map(b=>`<div class="card" style="padding:10px;margin:0;${b.ok?'':'opacity:.45;filter:grayscale(1)'}"><div style="font-size:26px">${b.e}</div><b>${esc(b.n)}</b><br><small style="color:${RAR[b.r].col};font-weight:700">${RAR[b.r].n} · +${BPTS[b.r]} pts</small><br><small class="mute">${b.ok?'Débloqué ✓':esc(b.h)}</small></div>`).join('')}</div>`:''}
+  ${UI.ptab==='coffres'?`<div class="card"><h3>🏅 Badges → des points</h3><p>Chaque badge débloqué te donne des points à récupérer, selon sa difficulté :</p>${Object.entries(RAR).map(([k,r])=>`<p style="margin:3px 0"><b style="color:${r.col}">${r.n}</b> : +${BPTS[k]} pts</p>`).join('')}</div>
+  <div class="card"><h3>🎁 Coffre surprise</h3><p>Toutes les <b>${cfg().chestEvery} missions validées</b>, tu gagnes un coffre surprise (sur l'accueil). Il contient entre ${Math.min(...cfg().chestVals)} et ${Math.max(...cfg().chestVals)} pts.</p><p class="mute">Encore ${chestInfo(me.id).next} mission${chestInfo(me.id).next>1?'s':''} avant le prochain.</p></div>
+  <div class="card"><h3>🏆 Coffres du top 4</h3><p>À la fin de chaque mois, les <b>4 jeunes qui ont gagné le plus de points</b> reçoivent un coffre :</p>${TOPC.map((c,i)=>`<p style="margin:3px 0">${c.e} <b>${i+1}${i?'e':'er'} : coffre ${c.n}</b> — entre ${c.t[0][1]} et ${c.t[c.t.length-1][1]} pts</p>`).join('')}</div>
+  <div class="card"><h3>🔥 Série de connexions</h3><p>Connecte-toi chaque jour : tous les <b>${cfg().streakDays} jours d'affilée</b>, +${cfg().streakPts} pts.</p></div>${cfg().gameOn?`<div class="card"><h3>🎮 Coffre jeu</h3><p>Fais un bon score à un jeu solo : 1 coffre par jeu et par mois (${Math.min(...cfg().gameVals)} à ${Math.max(...cfg().gameVals)} pts).</p>${Object.keys(ARCN).map(k=>+cfg().gameThr[k]?`<p style="margin:3px 0">${ARCN[k].e} ${esc(ARCN[k].n)} : ${ARCN[k].low?'moins de '+cfg().gameThr[k]+' ms':cfg().gameThr[k]+' pts'}</p>`:'').join('')}</div>`:''}`:''}
+  ${UI.ptab==='missions'?(done.length?done.map(r=>`<div class="nt">${esc(r.title)}${ptsOf(r)!==''?` · <b>+${ptsOf(r)}</b>`:''}<small>${r.validatedAt?new Date(r.validatedAt).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'}):''}</small></div>`).join(''):'<p class="mute">Pas encore de mission validée.</p>')+'<button class="btn ghost full" data-a="hist">Historique complet de mes points</button>':''}
+  ${UI.ptab==='plus'?`${recs.length?`<h3>Mes records</h3>${recs.map(([k,v])=>`<div class="nt">${ARCN[k].e} ${esc(ARCN[k].n)}<small>${fmtS(k,v)}</small></div>`).join('')}`:''}${buys.length?`<h3>Mes achats</h3>${buys.map(q=>{const it=S.shop.find(i=>i.id===q.item);return `<div class="nt">${esc(it?it.n:'Article')} · ${q.p} pts<small>${q.status==='attente'?'En attente':q.status==='refusee'?'Refusé (points rendus)':'Donné'}</small></div>`}).join('')}`:''}
+`:''}
+  <hr style="border:0;border-top:1px solid var(--line,#ddd);margin:14px 0"><button class="btn ghost full" data-a="bug">🐞 Signaler un bug ou une idée</button><button class="btn ghost full" data-a="tuto" data-id="0">Revoir le tuto</button><button class="btn ghost full" data-a="newPw">Changer mon mot de passe</button><button class="btn full" data-a="logout">Se déconnecter</button>`)},
+ saveCfg(){const nums=v=>String(v||'').split(/[,; ]+/).map(x=>Math.max(0,Math.round(+x))).filter(x=>!isNaN(x)&&x>=0&&String(x)!=='');const c={chestEvery:Math.max(1,+val('cfE')||5),chestVals:nums(val('cfV')),badge:{},top:[0,1,2,3].map(i=>nums(val('cfT'+i)).slice(0,4)),streakDays:Math.max(1,+val('cfSD')||7),streakPts:Math.max(0,+val('cfSP')||0),gameOn:!!($('#cfGO')&&$('#cfGO').checked),gameVals:nums(val('cfGV')),gameThr:{},ucExtra:val('cfUC').split('\n').map(l=>l.split(/\s*[\/|]\s*/).map(x=>x.trim()).filter(Boolean)).filter(p=>p.length===2),tbExtra:val('cfTB').split('\n').map(l=>{const m=l.split(/\s*:\s*/);if(m.length<2)return null;const f=m.slice(1).join(':').split(/\s*,\s*/).map(x=>x.trim()).filter(Boolean);return m[0].trim()&&f.length?[m[0].trim(),f.slice(0,6)]:null}).filter(Boolean),bacCats:val('cfBC').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,10)};
+  Object.keys(RAR).forEach(k=>c.badge[k]=Math.max(0,+val('cfB'+k)||0));Object.keys(ARCN).forEach(k=>c.gameThr[k]=Math.max(0,+val('cfG_'+k)||0));
+  if(!c.chestVals.length||!c.gameVals.length||c.top.some(t=>!t.length))return toast('Mets au moins une valeur dans chaque liste');
+  const doc={id:'me___cfg',k:'me',uid:'__cfg',c,at:now()};S.me.__cfg=doc;persist(doc);computePoints();render();toast('Réglages enregistrés')},
+ resetCfg(){const doc={id:'me___cfg',k:'me',uid:'__cfg',c:{},at:now()};S.me.__cfg=doc;persist(doc);computePoints();render();toast('Réglages par défaut')},
+ ptab(k){UI.ptab=k;A.profile()},
+ setTitle(t){const d=meDoc();d.title=t;persist(d);A.profile();render();toast(t?'Titre choisi : '+t:'Titre retiré')},
+ openMyst(k){const c=chestsOf(me.id).find(x=>x.k===k&&!x.open);if(!c)return;const d=meDoc();const o={at:now(),v:c.v};if(c.kind==='b'){d.bopen=d.bopen||{};d.bopen[c.b.n]=o}else if(c.kind==='g'){d.gopen=d.gopen||{};d.gopen[c.key]=o}else{d.topen=d.topen||{};d.topen[c.mk]=o}persist(d);computePoints();closeSheet();render();const v=c.v;
+  if(c.kind==='b'){sheet(`<div style="text-align:center"><div style="font-size:72px">${c.b.e}</div><h2>+${v} pts récupérés</h2><p class="mute">Badge ${esc(c.b.n)} (${esc(RAR[c.b.r].n.toLowerCase())})</p><button class="btn gold full big" data-a="profile">Retour à mon profil</button></div>`);if(typeof confetti==='function')confetti();return}
+  const top=c.t[c.t.length-1][1],pct=(c.t.find(x=>x[1]===v)||[0])[0];sheet(`<div style="text-align:center"><p class="mute">${esc(c.lab)}</p><div style="font-size:72px">${v>=top?'💥':v>=c.t[1][1]?'🤩':'🎁'}</div><h2>+${v} pts</h2><p class="mute">${v>=top?`JACKPOT ! Seulement ${pct} % de chance !`:`${pct} % de chance`}</p><button class="btn gold full big" data-a="profile">Retour à mon profil</button></div>`);if(v>=c.t[1][1]&&typeof confetti==='function')confetti()},
  newPw(){sheet(`<h2>Nouveau mot de passe</h2><label class="f">Mot de passe (6 caractères minimum)<input id="nPw" type="password" minlength="6" autocomplete="new-password"></label><button class="btn gold full big" data-a="savePw">Enregistrer</button>`)},
  async savePw(){const p=$('#nPw').value;if(p.length<6)return toast('6 caractères minimum');const {error}=await sb.auth.updateUser({password:p});if(error)return toast(error.message);RECOV=false;closeSheet();toast('Mot de passe changé')},
  async logout(){REAL=null;closeSheet();await sb.auth.signOut();AUTH=null;me=null;STARTED=false;LOADED=false;UI.game=null;UI.arc=null;S=empty();UI.auth='login';UI.tab='home';render()},
@@ -673,7 +751,13 @@ ${(tt.roles||[]).length?'':`<div class="vc"><h3>Tu l'as fait…</h3><div class="
   const leave=()=>{r.team=r.team.filter(i=>i!==me.id);if(r.places>1&&r.team.length){r.status='recrute';r.dl=null}else{r.status='echec';r.why='abandonnée'}};
   if(r.status==='recrute'){leave()}else{if(!d.abandons[mk]){d.abandons[mk]=1;persist(d)}else{r.penDue={uid:me.id,n:Math.ceil(r.pts/2)}}leave()}
   persist(r);closeSheet();render();toast('Mission abandonnée')},
- valR(id){const r=S.runs.find(x=>x.id===id);validateRun(r,me.id);render();toast(`Validée : +${r.pts} pts`)},
+ valR(id){const r=S.runs.find(x=>x.id===id);if(!r)return;const pe=document.getElementById('vp-'+id),boxes=[...document.querySelectorAll('.vx-'+id)];
+  const pts=pe?Math.max(0,+pe.value||0):r.pts,who=boxes.length?boxes.filter(b=>b.checked).map(b=>b.value):null,msg=val('vm-'+id);
+  if(who&&!who.length)return toast('Coche au moins un jeune');
+  const cur=[...new Set([...r.team,...((r.proof&&r.proof.credits)||[]).map(c=>c.uid).filter(Boolean)])].sort().join(),changed=pts!==r.pts||(who&&who.slice().sort().join()!==cur);
+  if(changed){r.proof=r.proof||{};r.proof.credits=(who||r.team).map(uid=>({n:'Participant',p:pts,uid}));r.ptsAsked=r.pts;r.pts=pts}
+  if(msg)[...new Set(who||r.team)].forEach(u=>notify(u,`💬 ${me.name} sur « ${r.title} » : ${msg}`));
+  validateRun(r,me.id);render();toast(`Validée : +${pts} pts${(who||r.team).length>1?` × ${(who||r.team).length} jeunes`:''}`)},
  refR(id){sheet(`<h2>Refuser la preuve</h2><label class="f">Pourquoi ? (le jeune le verra)<textarea id="rWhy" rows="3"></textarea></label><p class="demo">1er refus : le jeune peut renvoyer. 2e refus : pénalité et retour dans la banque.</p><button class="btn red full big" data-a="refR2" data-id="${esc(id)}">Refuser</button>`)},
  refR2(id){const r=S.runs.find(x=>x.id===id),why=val('rWhy')||'preuve pas claire';r.refusals=(r.refusals||0)+1;if(r.refusals>=2)failRun(r,'2 preuves refusées');else{Object.assign(r,{status:'refusee',reason:why,submittedAt:null});persist(r);r.team.forEach(i=>notify(i,`Preuve refusée pour « ${r.title} » : ${why}. Renvoie-en une.`))}closeSheet();render()},
  propose(){sheet(`<h2>Proposer une mission</h2><p class="demo">Pour ton pôle ou un autre. Un admin valide, et tu gagnes +5 pts si elle est acceptée.</p>${tplForm(me.pole||'com',{pts:10}).replace(/<label class="f">Preuve attendue[\s\S]*$/,'')}<label class="f">Pourquoi cette mission ?<textarea id="tNote" rows="2"></textarea></label><button class="btn gold full big" data-a="sendProp">Envoyer la proposition</button>`)},
@@ -707,7 +791,7 @@ ${(tt.roles||[]).length?'':`<div class="vc"><h3>Tu l'as fait…</h3><div class="
  exitAs(){if(!REAL)return;me=REAL.me;REAL=null;UI.tab='admin';UI.adm='membres';render()},
  okWish(id){const u=user(id);if(!u||!u.wish)return;sb.from('profiles').update({pole:u.wish,role:'jeune'}).eq('id',id).then(async({error})=>{if(error)return toast(error.message);await refresh();toast(`${u.name} est dans le pôle ${P(u.wish).s}`)})},
  hist(){const h=history(me.id);sheet(`<h2>Mes points</h2><div class="kv"><span>Solde</span><b>${me.points} pts</b><span>Gagnés au total</span><b>${me.earned} pts</b></div><div>${h.map(x=>`<div class="nt"><b style="color:${x.n<0?'var(--red)':'var(--ok)'}">${x.n>0?'+':''}${x.n} pts</b> · ${esc(x.why)}<small>${x.at?new Date(x.at).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):''}</small></div>`).join('')||'<p class="empty">Pas encore de points. Prends ta première mission !</p>'}</div>`)},
- openChest(){const c=chestInfo(me.id);if(c.avail<=0)return;const d=meDoc(),k=c.opened+1,v=chestVal(me.id,k);d.chests=k;d.chestAt=(d.chestAt||[]).concat(now());persist(d);computePoints();
+ openChest(){const c=chestInfo(me.id);if(c.avail<=0)return;const d=meDoc(),k=c.opened+1,v=chestVal(me.id,k);d.chestV=(d.chestV||[]).slice(0,k-1);d.chestV[k-1]=v;d.chests=k;d.chestAt=(d.chestAt||[]).concat(now());persist(d);computePoints();
   sheet(`<div class="tuto celebr"><span class="gift big">🎁</span><h2 style="padding:0">Coffre ouvert !</h2><div class="pts" style="font-size:64px;color:var(--gold2)">+${v} pts</div><p>Ils sont ajoutés à ton solde et au total de ton pôle.</p><button class="btn gold full big" data-a="close">Trop bien</button></div>`);confetti();render()},
  bm(id){UI.bm=+id;render()},
  appel(id){const e=S.events.find(x=>x.id===id),a=S.atts.find(x=>x.ev===id)||{present:Object.keys(e.here||{}),late:[]};
@@ -791,6 +875,8 @@ ${(tt.roles||[]).length?'':`<div class="vc"><h3>Tu l'as fait…</h3><div class="
 /* ===================== JEUX ===================== */
 const UC_PAIRS=[['Pizza','Burger'],['Chat','Chien'],['Instagram','Snapchat'],['Plage','Piscine'],['Foot','Basket'],['Coca','Fanta'],['Rap','RnB'],['Netflix','YouTube'],['Train','Métro'],['Kebab','Tacos'],['Croissant','Pain au chocolat'],['Avion','Hélicoptère'],['Été','Printemps'],['Lion','Tigre'],['Guitare','Piano'],['PlayStation','Xbox'],['iPhone','Samsung'],['Professeur','Directeur'],['Cinéma','Théâtre'],['Ketchup','Mayonnaise'],['Paris','Marseille'],['Pluie','Neige'],['Mariage','Anniversaire'],['Police','Pompier'],['Lune','Soleil'],['Café','Thé'],['Banane','Pomme'],['Livre','Cahier'],['Vélo','Trottinette'],['Docteur','Infirmier'],['Glace','Sorbet'],['TikTok','Reels'],['Bus','Tram'],['Fraise','Cerise'],['Requin','Dauphin'],['Château','Palais'],['Montagne','Colline'],['Chocolat','Caramel'],['Noël','Nouvel An'],['Frites','Chips'],['Boxe','Judo'],['Sac à dos','Valise'],['Bougie','Lampe'],['Oreiller','Couverture'],['Hôtel','Camping'],['Ballon','Balle'],['Pâtes','Riz'],['Miroir','Fenêtre'],['Clown','Magicien'],['Pirate','Viking']];
 const TABOO=[['Pizza',['Italie','Fromage','Four','Pâte','Livraison']],['Football',['Ballon','But','Match','Mbappé','Équipe']],['Plage',['Sable','Mer','Soleil','Été','Serviette']],['Téléphone',['Appeler','Portable','Écran','Message','iPhone']],['École',['Prof','Classe','Élève','Cours','Collège']],['Anniversaire',['Gâteau','Bougies','Cadeau','Âge','Fête']],['Noël',['Sapin','Cadeau','Décembre','Père','Neige']],['Chien',['Aboyer','Animal','Os','Chat','Niche']],['Cinéma',['Film','Écran','Pop-corn','Salle','Ticket']],['Police',['Voiture','Gendarme','Arrêter','Sirène','Uniforme']],['TikTok',['Vidéo','Danse','Application','Trend','Abonnés']],['Hôpital',['Malade','Docteur','Infirmier','Lit','Urgences']],['Avion',['Voler','Aéroport','Pilote','Ciel','Voyage']],['Kebab',['Viande','Sauce','Frites','Pain','Grec']],['Musique',['Chanson','Écouter','Rap','Son','Chanteur']],['Pluie',['Eau','Parapluie','Mouillé','Nuage','Météo']],['Boxe',['Gants','Ring','Coup','Combat','Poing']],['Mariage',['Robe','Bague','Mari','Femme','Fête']],['Bus',['Chauffeur','Arrêt','Ticket','Transport','Ligne']],['Banane',['Jaune','Fruit','Singe','Peler','Éplucher']],['Glace',['Froid','Cornet','Vanille','Chocolat','Été']],['Paris',['Tour Eiffel','Capitale','France','Ville','Seine']],['Professeur',['École','Élève','Cours','Enseigner','Classe']],['Coiffeur',['Cheveux','Couper','Ciseaux','Salon','Barbe']],['Pompier',['Feu','Camion','Incendie','Rouge','Sauver']],['Cuisine',['Manger','Cuisinier','Plat','Four','Recette']],['Snapchat',['Photo','Fantôme','Flamme','Application','Story']],['Lune',['Nuit','Ciel','Étoile','Croissant','Pleine']],['Vacances',['Été','Partir','Repos','Voyage','École']],['Basket',['Ballon','Panier','NBA','Dribble','Chaussure']],['Requin',['Mer','Dents','Poisson','Dangereux','Nager']],['Argent',['Euro','Billet','Payer','Banque','Riche']],['Dormir',['Lit','Nuit','Sommeil','Fatigué','Rêve']],['Chocolat',['Noir','Lait','Sucré','Gâteau','Cacao']],['Voiture',['Rouler','Conduire','Permis','Roues','Moteur']],['Pirate',['Bateau','Trésor','Mer','Capitaine','Crochet']],['Ordinateur',['Écran','Clavier','Souris','Internet','PC']],['Neige',['Blanc','Froid','Hiver','Ski','Bonhomme']],['Magicien',['Tour','Baguette','Chapeau','Lapin','Magie']],['Frites',['Pomme de terre','Ketchup','McDo','Huile','Belgique']],['Piscine',['Nager','Eau','Maillot','Plonger','Bassin']],['Fantôme',['Peur','Drap','Mort','Halloween','Hanté']],['Montagne',['Ski','Haut','Neige','Sommet','Grimper']],['Selfie',['Photo','Téléphone','Soi','Instagram','Pose']],['Chanteur',['Chanson','Micro','Concert','Voix','Musique']],['Train',['Gare','Rails','SNCF','Wagon','Voyage']],['Docteur',['Malade','Médecin','Hôpital','Ordonnance','Soigner']],['Gâteau',['Anniversaire','Sucré','Four','Chocolat','Part']],['Hiver',['Froid','Neige','Saison','Décembre','Manteau']],['Jeu vidéo',['Console','Manette','PlayStation','Jouer','Fortnite']]];
+const tbAll=()=>TABOO.concat(cfg().tbExtra||[]);
+const bacCats=g=>(g&&g.state&&g.state.cats)||((cfg().bacCats||[]).length?cfg().bacCats:BAC_CATS);
 const BAC_CATS=['Prénom','Pays ou ville','Animal','Métier','Marque','Rappeur ou chanteur'];
 const GT={uc:{n:'Undercover / Mister White',e:'🕵️',min:3,d:'Chacun a un mot secret, sauf les intrus. Décrivez-le à tour de rôle et votez pour éliminer les intrus.'},
  lg:{n:'Loup-garou',e:'🐺',min:5,d:'Le créateur est le meneur. Les loups choisissent une victime la nuit, le village vote le jour.'},
@@ -826,7 +912,7 @@ function vGame(g){if(g.status==='lobby')return gLobby(g);return ({uc:vUC,lg:vLG,
 
 /* ---------- Undercover ---------- */
 function ucStart(g,ps){const n=ps.length,white=n>=5&&!(g.opts&&g.opts.white===false);const nU=n<=5?1:n<=9?2:3;const sh=shuf(ps),roles={};
- sh.forEach((u,i)=>roles[u]=i<nU?'u':(white&&i===nU)?'w':'c');let pair=UC_PAIRS[Math.floor(Math.random()*UC_PAIRS.length)];if(Math.random()<.5)pair=[pair[1],pair[0]];
+ sh.forEach((u,i)=>roles[u]=i<nU?'u':(white&&i===nU)?'w':'c');let pair=(()=>{const A=UC_PAIRS.concat(cfg().ucExtra||[]);return A[Math.floor(Math.random()*A.length)]})();if(Math.random()<.5)pair=[pair[1],pair[0]];
  let order=shuf(ps);if(roles[order[0]]==='w'&&order.length>1)[order[0],order[1]]=[order[1],order[0]];
  return {roles,words:{c:pair[0],u:pair[1]},order,out:[],round:1,phase:'talk',last:null,winner:null}}
 const RN={c:'Civil',u:'Undercover',w:'Mister White'};
@@ -881,25 +967,25 @@ function vLG(g){const s=g.state,r=s.roles[me.id],alive=s.alive.includes(me.id),h
 /* ---------- Petit bac ---------- */
 const LETTERS='ABCDEFGHIJLMNOPRST';
 function bacScore(g,round){const s=g.state,subs=gActs(g,'bac',round),res={};subs.forEach(a=>res[a.uid]=0);const L=gnorm((s.letters||{})[round]||s.letter);
- BAC_CATS.forEach((c,ci)=>{const cnt={};subs.forEach(a=>{const v=gnorm((a.v||[])[ci]);if(v&&v[0]===L&&!(s.rej||{})[`${round}_${a.uid}_${ci}`])cnt[v]=(cnt[v]||0)+1});
+ bacCats(g).forEach((c,ci)=>{const cnt={};subs.forEach(a=>{const v=gnorm((a.v||[])[ci]);if(v&&v[0]===L&&!(s.rej||{})[`${round}_${a.uid}_${ci}`])cnt[v]=(cnt[v]||0)+1});
   subs.forEach(a=>{const v=gnorm((a.v||[])[ci]);if(v&&v[0]===L&&!(s.rej||{})[`${round}_${a.uid}_${ci}`])res[a.uid]+=cnt[v]>1?5:10})});return res}
 function vBac(g){const s=g.state,ps=gPlayers(g),inG=ps.includes(me.id),sub=gActs(g,'bac',s.round).find(a=>a.uid===me.id),host=isHost(g);
  const tot={};for(let r=1;r<=s.round;r++){if(r===s.round&&s.phase!=='score')break;const sc=bacScore(g,r);Object.entries(sc).forEach(([u,v])=>tot[u]=(tot[u]||0)+v)}
  const board=`<section class="card"><h3>Classement</h3>${Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([u,v],i)=>`<p>${i+1}. ${esc(nm(u))} · <b>${v} pts</b></p>`).join('')||'<p class="mute">Après la première manche.</p>'}</section>`;
  let out=gHead(g)+`<section class="hero" style="text-align:center"><p class="hi">Manche ${s.round} · la lettre est</p><div class="bp" style="font-size:72px">${esc(s.letter)}</div>${s.phase==='write'&&s.stopAt?`<p>STOP ! Fin dans <b id="gtimer" data-end="${s.stopAt}">…</b></p>`:''}</section>`;
  if(s.phase==='write'){
-  if(inG&&!sub)out+=`<section class="card">${BAC_CATS.map((c,i)=>`<label class="f">${esc(c)}<input id="bac_${i}" autocomplete="off" placeholder="${esc(s.letter)}…"></label>`).join('')}<div class="row"><button class="btn gold" data-a="bacSend">Envoyer</button><button class="btn red" data-a="bacStop">STOP !</button></div><p class="demo">STOP envoie tes réponses et laisse 10 secondes aux autres.</p></section>`;
+  if(inG&&!sub)out+=`<section class="card">${bacCats(g).map((c,i)=>`<label class="f">${esc(c)}<input id="bac_${i}" autocomplete="off" placeholder="${esc(s.letter)}…"></label>`).join('')}<div class="row"><button class="btn gold" data-a="bacSend">Envoyer</button><button class="btn red" data-a="bacStop">STOP !</button></div><p class="demo">STOP envoie tes réponses et laisse 10 secondes aux autres.</p></section>`;
   else if(sub)out+='<p class="note">Réponses envoyées ✓ On attend les autres.</p>';
   out+=`<p class="mute">${gActs(g,'bac',s.round).length}/${ps.length} ont envoyé</p>${host?'<button class="btn gold full" data-a="bacScore">Voir les résultats</button>':''}`}
  else{const sc=bacScore(g,s.round),subs=gActs(g,'bac',s.round);
   out+=`<section class="card"><h3>Résultats de la manche</h3>${Object.entries(sc).sort((a,b)=>b[1]-a[1]).map(([u,v])=>`<p><b>${esc(nm(u))}</b> +${v}</p>`).join('')}</section>
-  ${BAC_CATS.map((c,ci)=>`<details class="card"><summary><b>${esc(c)}</b></summary>${subs.map(a=>{const k=`${s.round}_${a.uid}_${ci}`,v=(a.v||[])[ci]||'',rj=(s.rej||{})[k];return `<p>${esc(nm(a.uid))} : ${host&&v?`<button class="chip ${rj?'':'on'}" data-a="bacRej" data-id="${esc(k)}">${esc(v)}${rj?' ✗':''}</button>`:`<span style="${rj?'text-decoration:line-through':''}">${esc(v)||'—'}</span>`}</p>`}).join('')}</details>`).join('')}
+  ${bacCats(g).map((c,ci)=>`<details class="card"><summary><b>${esc(c)}</b></summary>${subs.map(a=>{const k=`${s.round}_${a.uid}_${ci}`,v=(a.v||[])[ci]||'',rj=(s.rej||{})[k];return `<p>${esc(nm(a.uid))} : ${host&&v?`<button class="chip ${rj?'':'on'}" data-a="bacRej" data-id="${esc(k)}">${esc(v)}${rj?' ✗':''}</button>`:`<span style="${rj?'text-decoration:line-through':''}">${esc(v)||'—'}</span>`}</p>`}).join('')}</details>`).join('')}
   ${host?'<p class="demo">Appuie sur une réponse pour la refuser (ou la réaccepter).</p><button class="btn gold full big" data-a="bacNext">Manche suivante</button>':''}`}
  return out+board}
 
 /* ---------- Mot interdit ---------- */
 function tbSpeaker(g,turn){const ps=gPlayers(g),A=ps.filter(u=>gTeam(g,u)==='A'),B=ps.filter(u=>gTeam(g,u)==='B'),team=turn%2?'B':'A',L=team==='A'?A:B;return {team,uid:L.length?L[Math.floor(turn/2)%L.length]:null}}
-function vTaboo(g){const s=g.state,sp=tbSpeaker(g,s.turn),myT=gTeam(g,me.id),inG=gPlayers(g).includes(me.id),card=TABOO[s.deck[s.di%s.deck.length]];
+function vTaboo(g){const s=g.state,sp=tbSpeaker(g,s.turn),myT=gTeam(g,me.id),inG=gPlayers(g).includes(me.id),card=tbAll()[s.deck[s.di%s.deck.length]]||TABOO[0];
  let out=gHead(g)+`<div class="tiles"><div class="tile"><b>${s.score.A}</b><span>Équipe 1</span></div><div class="tile"><b>${s.score.B}</b><span>Équipe 2</span></div></div>`;
  out+=`<p class="note">Tour ${s.turn+1} : <b>${esc(nm(sp.uid))}</b> fait deviner à l'équipe ${sp.team==='A'?1:2}.</p>`;
  if(s.phase==='ready'){out+=sp.uid===me.id?'<button class="btn gold full big" data-a="tbGo">C\'est parti (60 s)</button>':'<p class="mute">On attend que le joueur lance son tour.</p>';if(isHost(g)&&sp.uid!==me.id)out+='<button class="btn ghost full" data-a="tbSkip">Passer ce joueur</button>';return out}
@@ -928,8 +1014,8 @@ Object.assign(A,{
  async gStart(){let g=gNow();if(!g)return;g=await gLive(g.id)||g;const ps=gPlayers(g);if(ps.length<GT[g.type].min)return toast(`Il faut ${GT[g.type].min} joueurs minimum`);
   if(g.type==='uc'){g.opts={white:$('#gWhite')?$('#gWhite').checked:true};g.state=ucStart(g,ps)}
   if(g.type==='lg')g.state=lgStart(g,ps);
-  if(g.type==='bac')g.state={round:1,letter:LETTERS[Math.floor(Math.random()*LETTERS.length)],phase:'write',stopAt:null,rej:{},letters:{}};
-  if(g.type==='taboo'){const A_=ps.filter(u=>gTeam(g,u)==='A'),B_=ps.filter(u=>gTeam(g,u)==='B');if(!A_.length||!B_.length)return toast('Il faut au moins 1 joueur dans chaque équipe');g.state={turn:0,phase:'ready',score:{A:0,B:0},deck:shuf(TABOO.map((_,i)=>i)),di:0,endAt:null}}
+  if(g.type==='bac')g.state={cats:bacCats(null).slice(),round:1,letter:LETTERS[Math.floor(Math.random()*LETTERS.length)],phase:'write',stopAt:null,rej:{},letters:{}};
+  if(g.type==='taboo'){const A_=ps.filter(u=>gTeam(g,u)==='A'),B_=ps.filter(u=>gTeam(g,u)==='B');if(!A_.length||!B_.length)return toast('Il faut au moins 1 joueur dans chaque équipe');g.state={turn:0,phase:'ready',score:{A:0,B:0},deck:shuf(tbAll().map((_,i)=>i)),di:0,endAt:null}}
   if(g.type==='bac')g.state.letters[1]=g.state.letter;
   g.status='play';UI.peek=false;gSave(g);render()},
  async gAgain(){let g=gNow();if(!g)return;const ps=gPlayers(g);g.state=g.type==='uc'?ucStart(g,ps):lgStart(g,ps);g.status='play';UI.peek=false;gSave(g);render()},
@@ -945,7 +1031,7 @@ Object.assign(A,{
   s.alive=s.alive.filter(u=>!dead.includes(u));s.news=dead.length?`Cette nuit : ${dead.map(u=>`${nm(u)} (${LGN[s.roles[u]]})`).join(' et ')} ${dead.length>1?'sont morts':'est mort(e)'}.`:'Cette nuit, personne n\'est mort !';
   s.winner=lgWin(s);s.phase='jour';gSave(g);render()},
  lgOut(u){const g=gNow(),s=g.state;if(u){s.alive=s.alive.filter(x=>x!==u);s.news=`Le village a éliminé ${nm(u)} : c'était ${LGN[s.roles[u]]}.`}else s.news='Le village n\'a éliminé personne.';s.winner=lgWin(s);if(!s.winner){s.night++;s.phase='nuit'}gSave(g);render()},
- bacSend(){const g=gNow();if(!g)return;const s=g.state;if(gActs(g,'bac',s.round).some(a=>a.uid===me.id))return;gAct(g,'bac',s.round,BAC_CATS.map((_,i)=>val('bac_'+i)));render()},
+ bacSend(){const g=gNow();if(!g)return;const s=g.state;if(gActs(g,'bac',s.round).some(a=>a.uid===me.id))return;gAct(g,'bac',s.round,bacCats(g).map((_,i)=>val('bac_'+i)));render()},
  async bacStop(){let g=gNow();if(!g)return;A.bacSend();g=await gLive(g.id)||g;if(!g.state.stopAt){g.state.stopAt=now()+10000;gSave(g)}render()},
  bacScore(){const g=gNow();g.state.phase='score';gSave(g);render()},
  bacRej(k){const g=gNow(),s=g.state;s.rej=s.rej||{};if(s.rej[k])delete s.rej[k];else s.rej[k]=1;gSave(g);render()},
@@ -957,7 +1043,7 @@ Object.assign(A,{
 
 
 /* ===================== ARCADE (solo) ===================== */
-const ARCN={flappy:{n:'Flappy HLT',e:'🐦',d:'Tape pour sortir de la tess entre les immeubles.'},snake:{n:'Snake HLT',e:'🐍',d:'Attrape les maillots, ne te mords pas la queue.'},runner:{n:'Runner HLT',e:'🏃',d:'Tape pour sauter par-dessus les obstacles.'},brick:{n:'Casse-briques HLT',e:'🧱',d:'Glisse le doigt pour bouger la raquette.'},reflex:{n:'Réflexe HLT',e:'⚡',d:'Touche dès que le logo apparaît. 5 essais, ta moyenne compte.',low:1,u:' ms'}};
+const ARCN={flappy:{n:'Flappy HLT',e:'🐦',d:'Tape pour sortir de la tess entre les immeubles.'},snake:{n:'Snake HLT',e:'🐍',d:'Attrape les maillots, ne te mords pas la queue.'},runner:{n:'Runner HLT',e:'🏃',d:'Tape pour sauter par-dessus les obstacles.'},space:{n:'Space HLT',e:'🚀',d:'Glisse le doigt pour bouger ta fusée, elle tire toute seule.'},brick:{n:'Casse-briques HLT',e:'🧱',d:'Glisse le doigt pour bouger la raquette.'},reflex:{n:'Réflexe HLT',e:'⚡',d:'Touche dès que le logo apparaît. 5 essais, ta moyenne compte.',low:1,u:' ms'}};
 let ARC={live:false,stop:null};
 const scores=k=>S.gacts.filter(a=>a.t==='score'&&a.game===k);
 const myBest=k=>(scores(k).find(a=>a.uid===me.id)||{}).v||0;
@@ -967,20 +1053,21 @@ function saveScore(k,v){const d=defiNow();if(d&&d.game===k&&me&&!REAL&&v){const 
 function poleRank(k){const by={};scores(k).forEach(a=>{const u=user(a.uid);if(u&&u.pole&&u.jeune){(by[u.pole]=by[u.pole]||[]).push(a.v)}});return POLES.map(p=>({p,n:(by[p.id]||[]).length,avg:by[p.id]?Math.round(by[p.id].reduce((x,y)=>x+y,0)/by[p.id].length):0})).sort((a,b)=>b.avg-a.avg)}
 function poleRankHtml(k){return poleRank(k).map((r,i)=>`<p>${i+1}. <b style="color:${r.p.c}">${esc(r.p.n)}</b> · moyenne ${r.avg}${r.n?` <small class="mute">(${r.n} joueur${r.n>1?'s':''})</small>`:''}</p>`).join('')}
 function arcClassement(){const k=UI.ack||'flappy';return `<section class="card"><h2>🏆 Classement des jeux</h2><div class="chips">${Object.entries(ARCN).map(([x,t])=>`<button class="chip ${x===k?'on':''}" data-a="arcTab" data-id="${x}">${t.e} ${esc(t.n)}</button>`).join('')}</div>
- <h3 style="margin-top:10px">Joueurs</h3>${scores(k).filter(a=>user(a.uid)).sort(srt(k)).slice(0,5).map((a,i)=>`<p>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <b>${esc(nm(a.uid))}</b> · ${fmtS(k,a.v)}</p>`).join('')||'<p class="mute">Personne encore.</p>'}</section>`}
-function arcBoard(k){const L=scores(k).filter(a=>user(a.uid)).sort(srt(k)).slice(0,10);return `<section class="card"><h3>🏆 Classement</h3>${L.map((a,i)=>`<p>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <b>${esc(nm(a.uid))}</b> · ${fmtS(k,a.v)}</p>`).join('')||'<p class="mute">Personne encore. Sois le premier !</p>'}<p class="demo">Ton record : <b>${myBest(k)?fmtS(k,myBest(k)):'—'}</b></p></section>`}
+ <h3 style="margin-top:10px">Joueurs</h3>${scores(k).filter(a=>user(a.uid)).sort(srt(k)).slice(0,5).map((a,i)=>`<p>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <b>${nmT(a.uid)}</b> · ${fmtS(k,a.v)}</p>`).join('')||'<p class="mute">Personne encore.</p>'}</section>`}
+function arcBoard(k){const L=scores(k).filter(a=>user(a.uid)).sort(srt(k)).slice(0,10);return `<section class="card"><h3>🏆 Classement</h3>${L.map((a,i)=>`<p>${['🥇','🥈','🥉'][i]||(i+1)+'.'} <b>${nmT(a.uid)}</b> · ${fmtS(k,a.v)}</p>`).join('')||'<p class="mute">Personne encore. Sois le premier !</p>'}<p class="demo">Ton record : <b>${myBest(k)?fmtS(k,myBest(k)):'—'}</b></p></section>`}
 const defiNow=()=>S.games.find(x=>x.type==='defi'&&x.status!=='end'&&now()<x.endAt);
 const defiScores=d=>S.gacts.filter(a=>a.t==='dscore'&&a.g===d.id&&user(a.uid)).sort(srt(d.game));
 function defiHtml(){const d=defiNow();if(!d)return isAdmin()?'<button class="btn gold full" data-a="defiNew">⚡ Lancer un défi (le meilleur score gagne des points)</button>':'';const L=defiScores(d),mn=Math.max(0,Math.ceil((d.endAt-now())/60000));
  return `<section class="hero"><p class="hi">⚡ Défi en cours · fin dans ${mn>=60?Math.floor(mn/60)+' h '+(mn%60)+' min':mn+' min'}</p><div class="bp" style="font-size:30px">${ARCN[d.game].e} ${esc(ARCN[d.game].n)}</div><p style="margin:6px 0">Le meilleur score gagne <b>+${d.pts} pt${d.pts>1?'s':''}</b></p>${L.slice(0,3).map((a,i)=>`<p style="margin:2px 0">${['🥇','🥈','🥉'][i]} ${esc(nm(a.uid))} · ${fmtS(d.game,a.v)}</p>`).join('')||'<p style="margin:2px 0">Personne n\'a encore joué.</p>'}<button class="btn gold" style="margin-top:8px" data-a="arcOpen" data-id="${d.game}">Jouer au défi</button>${isAdmin()?' <button class="btn ghost sm" style="color:#fff" data-a="defiEnd">Terminer maintenant</button>':''}</section>`}
 function defiClose(d){if(d.status==='end')return;d.status='end';const L=defiScores(d),w=L[0];if(w&&user(w.uid)){gain(user(w.uid),d.pts,`Défi ${ARCN[d.game].n} gagné (${fmtS(d.game,w.v)})`);notify(w.uid,`⚡ Tu as gagné le défi ${ARCN[d.game].n} ! +${d.pts} pt${d.pts>1?'s':''}`);d.winner=w.uid}persist(d)}
 function arcList(){return `${defiHtml()}${arcClassement()}<div class="sec"><h2>Jeux solo</h2></div><div class="list">${Object.entries(ARCN).map(([k,t])=>`<button class="mc" style="--c:var(--gold)" data-a="arcOpen" data-id="${k}"><span class="sb"></span><div><h3>${t.e} ${esc(t.n)}</h3><div class="tags"><span class="tag">${esc(t.d)}</span>${myBest(k)?`<span class="tag t">Ton record : ${fmtS(k,myBest(k))}</span>`:''}</div></div></button>`).join('')}</div>`}
-function vArcade(k){const t=ARCN[k];return `<div class="row sp"><button class="btn ghost sm" data-a="arcBack">← Jeux</button><b id="arcScore" style="font-size:22px">0</b></div><h2 style="margin:10px 0 4px">${t.e} ${esc(t.n)}</h2>${defiNow()&&defiNow().game===k?`<p class="note">⚡ Défi en cours : ton meilleur score compte pour gagner +${defiNow().pts} pt${defiNow().pts>1?'s':''} !</p>`:''}
- <div id="arcWrap" style="position:relative;touch-action:none;user-select:none;-webkit-user-select:none">${k==='g2048'||k==='reflex'?'<div id="b2048"></div>':'<canvas id="arcCv" style="width:100%;display:block;border-radius:16px;background:#0d1024"></canvas>'}
+function vArcade(k){const t=ARCN[k];return `<div class="row sp"><button class="btn ghost sm" data-a="arcBack">← Jeux</button><b id="arcScore" style="font-size:22px">0</b></div><h2 style="margin:10px 0 4px">${t.e} ${esc(t.n)}</h2>${cfg().gameOn&&+cfg().gameThr[k]?`<p class="demo">🎁 ${ARCN[k].low?`Moins de ${cfg().gameThr[k]} ms`:`${cfg().gameThr[k]} points`} = un coffre jeu (1 par jeu et par mois).</p>`:''}${defiNow()&&defiNow().game===k?`<p class="note">⚡ Défi en cours : ton meilleur score compte pour gagner +${defiNow().pts} pt${defiNow().pts>1?'s':''} !</p>`:''}
+ <div id="arcWrap" style="position:relative;touch-action:none;user-select:none;-webkit-user-select:none">${k==='g2048'||k==='reflex'?'<div id="b2048" style="min-height:340px"></div>':'<canvas id="arcCv" style="width:100%;display:block;border-radius:16px;background:#0d1024"></canvas>'}
  <div id="arcOver" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(10,12,30,.93);border-radius:16px;color:#fff;text-align:center"><b style="font-size:26px">${t.e} ${esc(t.n)}</b><p style="margin:0">${esc(t.d)}</p><button class="btn gold big" data-a="arcGo">Jouer</button></div></div>
  ${k==='snake'?'<div style="display:grid;grid-template-columns:repeat(3,64px);gap:6px;justify-content:center;margin-top:10px"><span></span><button class="btn ghost" data-a="snDir" data-id="u">▲</button><span></span><button class="btn ghost" data-a="snDir" data-id="l">◀</button><button class="btn ghost" data-a="snDir" data-id="d">▼</button><button class="btn ghost" data-a="snDir" data-id="r">▶</button></div>':''}
  ${arcBoard(k)}`}
-function arcEnd(k,sc){ARC.live=false;if(ARC.stop)ARC.stop();const rec=saveScore(k,sc);const o=$('#arcOver');if(o){o.style.display='flex';o.innerHTML=`<b style="font-size:26px">${rec?'🎉 Nouveau record !':'Perdu !'}</b><p style="margin:0;font-size:20px">${ARCN[k].low?'Moyenne':'Score'} : <b>${fmtS(k,sc)}</b></p><button class="btn gold big" data-a="arcGo">Rejouer</button><button class="btn ghost" style="color:#fff" data-a="arcRefresh">Voir le classement</button>`}}
+function gameWin(k,sc){const C=cfg();if(!C.gameOn||!me||!me.jeune||REAL||!sc)return false;const thr=+C.gameThr[k];if(!thr)return false;const ok=ARCN[k].low?sc<=thr:sc>=thr;if(!ok)return false;const d=meDoc(),key=k+'|'+monthKey(now());d.gwin=d.gwin||{};if(d.gwin[key])return false;d.gwin[key]={at:now(),s:sc};persist(d);return true}
+function arcEnd(k,sc){ARC.live=false;if(ARC.stop)ARC.stop();const rec=saveScore(k,sc),gw=gameWin(k,sc);if(gw)setTimeout(()=>toast('🎁 Coffre jeu gagné ! Ouvre-le dans ton profil'),300);const o=$('#arcOver');if(o){o.style.display='flex';o.innerHTML=`<b style="font-size:26px">${rec?'🎉 Nouveau record !':'Perdu !'}</b><p style="margin:0;font-size:20px">${ARCN[k].low?'Moyenne':'Score'} : <b>${fmtS(k,sc)}</b></p><button class="btn gold big" data-a="arcGo">Rejouer</button><button class="btn ghost" style="color:#fff" data-a="arcRefresh">Voir le classement</button>`}}
 function arcScore(v){const e=$('#arcScore');if(e)e.textContent=v}
 function swipe(el,cb){let x0,y0;el.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});el.addEventListener('touchmove',e=>{if(ARC.live)e.preventDefault()},{passive:false});el.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;cb(Math.abs(dx)>Math.abs(dy)?(dx>0?'r':'l'):(dy>0?'d':'u'))})}
 function arcKeys(fn){const h=e=>{const m={ArrowUp:'u',ArrowDown:'d',ArrowLeft:'l',ArrowRight:'r',' ':'sp'}[e.key];if(m&&ARC.live){e.preventDefault();fn(m)}};document.addEventListener('keydown',h);return()=>document.removeEventListener('keydown',h)}
@@ -1038,6 +1125,29 @@ function startRunner(){const cv=$('#arcCv'),W=360,H=240;cv.width=W;cv.height=H;c
   if(obs.some(o=>Math.abs(o.x-60)<20&&y>GY-24))return arcEnd('runner',sc);raf=requestAnimationFrame(loop)};
  ARC.stop=()=>{cancelAnimationFrame(raf);unk();cv.onpointerdown=null};arcScore(0);raf=requestAnimationFrame(loop)}
 
+/* Space HLT */
+function startSpace(){const cv=$('#arcCv'),W=320,H=440;cv.width=W;cv.height=H;const c=cv.getContext('2d');
+ let sx=W/2,bul=[],eb=[],en=[],dir=1,sp=.5,wave=1,sc=0,lives=3,raf,last=0,inv=0,t=0;
+ const build=()=>{en=[];for(let r=0;r<4;r++)for(let k=0;k<6;k++)en.push({x:30+k*44,y:50+r*34,a:true,e:r===0?'🛸':'👾'})};build();
+ const setX=cx=>{const b=cv.getBoundingClientRect();sx=Math.max(16,Math.min(W-16,(cx-b.left)/b.width*W))};
+ cv.onpointermove=e=>setX(e.clientX);cv.onpointerdown=e=>{e.preventDefault();setX(e.clientX)};cv.ontouchmove=e=>{e.preventDefault();setX(e.touches[0].clientX)};
+ const unk=arcKeys(m=>{if(m==='l')sx=Math.max(16,sx-18);if(m==='r')sx=Math.min(W-16,sx+18)});
+ const loop=ts=>{t++;if(ts-last>380){bul.push({x:sx,y:H-50});last=ts}
+  bul.forEach(b=>b.y-=7);bul=bul.filter(b=>b.y>0);eb.forEach(b=>b.y+=3.2);eb=eb.filter(b=>b.y<H);
+  const al=en.filter(e=>e.a);let edge=false;al.forEach(e=>{e.x+=dir*sp;if(e.x<14||e.x>W-14)edge=true});if(edge){dir=-dir;al.forEach(e=>e.y+=14)}
+  if(al.length&&Math.random()<.012+wave*.004){const s=al[Math.floor(Math.random()*al.length)];eb.push({x:s.x,y:s.y+10})}
+  for(const b of bul)for(const e of al)if(e.a&&Math.abs(b.x-e.x)<14&&Math.abs(b.y-e.y)<14){e.a=false;b.y=-99;sc+=e.e==='🛸'?20:10;arcScore(sc)}
+  if(inv>0)inv--;else for(const b of eb)if(Math.abs(b.x-sx)<14&&b.y>H-58&&b.y<H-30){b.y=H+9;lives--;inv=60;if(lives<=0)return arcEnd('space',sc)}
+  if(al.some(e=>e.a&&e.y>H-70))return arcEnd('space',sc);
+  if(!en.some(e=>e.a)){wave++;sp=.5+wave*.25;build()}
+  c.fillStyle='#0d1024';c.fillRect(0,0,W,H);c.fillStyle='#ffffff55';for(let i=0;i<40;i++)c.fillRect((i*71)%W,(i*137+t*.6)%H,2,2);
+  c.font='22px serif';c.textAlign='center';c.textBaseline='middle';en.forEach(e=>{if(e.a)c.fillText(e.e,e.x,e.y)});
+  c.fillStyle='#f3d27a';bul.forEach(b=>c.fillRect(b.x-2,b.y-6,4,10));c.fillStyle='#e34b4b';eb.forEach(b=>c.fillRect(b.x-2,b.y-5,4,10));
+  if(!(inv%10>5)){c.font='30px serif';c.fillText('🚀',sx,H-40)}
+  c.font='14px sans-serif';c.fillStyle='#fff';c.textAlign='left';c.fillText('❤️'.repeat(lives)+'  Vague '+wave,8,18);
+  raf=requestAnimationFrame(loop)};
+ ARC.stop=()=>{cancelAnimationFrame(raf);unk();cv.onpointermove=cv.onpointerdown=cv.ontouchmove=null};arcScore(0);raf=requestAnimationFrame(loop)}
+
 /* Casse-briques */
 function startBrick(){const cv=$('#arcCv'),W=320,H=420;cv.width=W;cv.height=H;const c=cv.getContext('2d');
  let px=W/2,PW=64,bx=W/2,by=H-60,vx=2.6,vy=-3.6,sc=0,lives=3,lvl=1,raf,bricks=[],held=true;
@@ -1048,7 +1158,7 @@ function startBrick(){const cv=$('#arcCv'),W=320,H=420;cv.width=W;cv.height=H;co
  const unk=arcKeys(m=>{if(m==='l')px=Math.max(PW/2,px-24);if(m==='r')px=Math.min(W-PW/2,px+24);held=false});
  const cols=['#d9a73a','#f3d27a','#b8892a','#e0b64f','#8a6a1f'];
  const loop=()=>{if(held){bx=px;by=H-46}else{bx+=vx;by+=vy}
-  if(bx<6||bx>W-6)vx=-vx;if(by<6)vy=-vy;
+  if(bx<6){bx=6;vx=Math.abs(vx)}if(bx>W-6){bx=W-6;vx=-Math.abs(vx)}if(by<6){by=6;vy=Math.abs(vy)}
   if(by>H-40&&by<H-30&&Math.abs(bx-px)<PW/2+4&&vy>0){vy=-Math.abs(vy);vx=(bx-px)/(PW/2)*4}
   if(by>H){lives--;if(lives<=0)return arcEnd('brick',sc);held=true;vx=2.6;vy=-3.6-lvl*.3}
   for(const b of bricks)if(b.a&&bx>b.x&&bx<b.x+40&&by>b.y&&by<b.y+18){b.a=false;vy=-vy;sc+=10;arcScore(sc);break}
@@ -1072,7 +1182,7 @@ Object.assign(A,{
  arcOpen(k){UI.arc=k;ARC.live=false;render()},
  arcBack(){if(ARC.stop)ARC.stop();ARC.live=false;UI.arc=null;render()},
  arcRefresh(){ARC.live=false;render()},
- arcGo(){const k=UI.arc;if(ARC.stop)ARC.stop();const o=$('#arcOver');if(o)o.style.display='none';ARC.live=true;({flappy:startFlappy,snake:startSnake,g2048:start2048,runner:startRunner,brick:startBrick,reflex:startReflex})[k]()},
+ arcGo(){const k=UI.arc;if(ARC.stop)ARC.stop();const o=$('#arcOver');if(o)o.style.display='none';ARC.live=true;({flappy:startFlappy,snake:startSnake,g2048:start2048,runner:startRunner,space:startSpace,brick:startBrick,reflex:startReflex})[k]()},
  defiNew(){sheet(`<h2>⚡ Lancer un défi</h2><p class="demo">Les jeunes jouent pendant le temps choisi. À la fin, le meilleur score gagne les points.</p><label class="f">Jeu<select id="dG">${Object.entries(ARCN).map(([k,t])=>`<option value="${k}">${t.e} ${esc(t.n)}</option>`).join('')}</select></label><label class="f">Durée<select id="dD"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 h</option><option value="180">3 h</option><option value="1440">24 h</option></select></label><label class="f">Points pour le gagnant<input id="dP" type="number" min="1" value="1"></label><button class="btn gold full big" data-a="defiGo">Lancer le défi</button>`)},
  defiGo(){const k=val('dG'),mn=+val('dD')||30,pts=Math.max(1,+val('dP')||1);add('game',{type:'defi',game:k,host:me.id,status:'play',at:now(),endAt:now()+mn*60000,pts});S.users.filter(u=>u.jeune&&u.role!=='nouveau').forEach(u=>notify(u.id,`⚡ Défi ${ARCN[k].n} pendant ${mn>=60?mn/60+' h':mn+' min'} : le meilleur score gagne +${pts} pt${pts>1?'s':''} !`));closeSheet();render();toast('Défi lancé !')},
  defiEnd(){const d=defiNow();if(!d)return;d.endAt=now();defiClose(d);render();toast(d.winner?`Gagnant : ${nm(d.winner)}`:'Défi terminé, personne n\'a joué')},
